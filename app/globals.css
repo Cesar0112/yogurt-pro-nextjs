@@ -1,26 +1,62 @@
 @import "tailwindcss";
 
-:root {
-  --background: #ffffff;
-  --foreground: #171717;
+@theme {
+  --color-primary: #2e7d5b;
+  --color-primary-dark: #1b5e43;
+  --color-primary-light: #e7f4ed;
+  --color-accent: #f2a65a;
+  --color-app-bg: #f3f6f4;
+  --color-surface: #ffffff;
+  --color-line: #e2eae4;
+  --color-ink: #17251f;
+  --color-muted: #65766d;
+  --color-danger: #c0392b;
+  --color-warning: #b9770e;
+  --font-sans: var(--font-geist-sans), ui-sans-serif, system-ui, sans-serif;
+  --font-mono: var(--font-geist-mono), ui-monospace, monospace;
 }
 
-@theme inline {
-  --color-background: var(--background);
-  --color-foreground: var(--foreground);
-  --font-sans: var(--font-geist-sans);
-  --font-mono: var(--font-geist-mono);
-}
-
-@media (prefers-color-scheme: dark) {
-  :root {
-    --background: #0a0a0a;
-    --foreground: #ededed;
-  }
-}
-
+html,
 body {
-  background: var(--background);
-  color: var(--foreground);
-  font-family: Arial, Helvetica, sans-serif;
+  background: var(--color-app-bg);
+  color: var(--color-ink);
+  font-family: var(--font-sans);
+}
+
+* {
+  -webkit-tap-highlight-color: transparent;
+}
+
+button {
+  cursor: pointer;
+}
+
+button:disabled {
+  cursor: not-allowed;
+}
+
+::selection {
+  background: #cdebdc;
+}
+
+::-webkit-scrollbar {
+  width: 10px;
+  height: 10px;
+}
+
+::-webkit-scrollbar-thumb {
+  background: #cdd9d2;
+  border: 3px solid var(--color-app-bg);
+  border-radius: 999px;
+}
+
+::-webkit-scrollbar-track {
+  background: transparent;
+}
+
+/* Fondo con un leve degradado verde para dar profundidad al panel. */
+.app-backdrop {
+  background:
+    radial-gradient(1200px 400px at 100% -10%, rgba(46, 125, 91, 0.08), transparent 70%),
+    var(--color-app-bg);
 }

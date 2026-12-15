@@ -1,0 +1,32 @@
+[
+  {
+    "id": "pl-001",
+    "name": "Ganadería Los Prados",
+    "phone": "34620111001",
+    "notes": "Leche cruda de vaca. Reparto diario a las 6:00.",
+    "price_per_liter": 0.48,
+    "created_at": "2026-11-02T09:00:00.000Z",
+    "updated_at": "2026-11-02T09:00:00.000Z",
+    "deleted_at": null
+  },
+  {
+    "id": "pl-002",
+    "name": "Finca El Roble",
+    "phone": "34620111002",
+    "notes": "Leche de pasto, análisis mensual.",
+    "price_per_liter": 0.52,
+    "created_at": "2026-11-04T09:00:00.000Z",
+    "updated_at": "2026-11-04T09:00:00.000Z",
+    "deleted_at": null
+  },
+  {
+    "id": "pl-003",
+    "name": "Lácteos San Isidro",
+    "phone": "34620111003",
+    "notes": "Suplemento puntual cuando falta volumen.",
+    "price_per_liter": 0.55,
+    "created_at": "2026-11-08T09:00:00.000Z",
+    "updated_at": "2026-11-08T09:00:00.000Z",
+    "deleted_at": null
+  }
+]
