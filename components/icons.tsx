@@ -60,6 +60,8 @@ const PATHS: Record<string, string[]> = {
   chevronRight: ['m9 6 6 6-6 6'],
   chevronLeft: ['m15 6-6 6 6 6'],
   chevronDown: ['m6 9 6 6 6-6'],
+  arrowUp: ['M12 19V5', 'm5 12 7-7 7 7'],
+  arrowDown: ['M12 5v14', 'm19 12-7 7-7-7'],
   check: ['M20 6 9 17l-5-5'],
   cloudUpload: ['M12 16V8', 'm8 12 4-4 4 4', 'M20 16.5a4.5 4.5 0 0 0-2.5-8.2A7 7 0 0 0 4.5 11 4 4 0 0 0 5 19h14'],
   cloudDownload: ['M12 8v8', 'm8 12 4 4 4-4', 'M20 16.5a4.5 4.5 0 0 0-2.5-8.2A7 7 0 0 0 4.5 11 4 4 0 0 0 5 19h14'],

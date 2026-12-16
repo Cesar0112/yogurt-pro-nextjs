@@ -428,6 +428,45 @@ export function updateOrdersBulk(
   return updated;
 }
 
+/** Pedidos de un día en el orden de la cola (campo sort_order; si falta, por creación). */
+export function listDayOrders(db: AppDb, date: string): Order[] {
+  const sortValue = (row: Row): number => {
+    const value = Number(row.sort_order);
+    return row.sort_order != null && Number.isFinite(value) ? value : Number.MAX_SAFE_INTEGER;
+  };
+  return db
+    .activeRows('orders')
+    .filter((row) => row.order_date === date)
+    .filter((row) => Number(customerOf(db, String(row.customer_id))?.is_wholesale ?? 0) === 0)
+    .slice()
+    .sort((a, b) => {
+      return (
+        sortValue(a) - sortValue(b) ||
+        String(a.created_at ?? '').localeCompare(String(b.created_at ?? '')) ||
+        String(a.id).localeCompare(String(b.id))
+      );
+    })
+    .map((row) => orderWithCustomer(db, row));
+}
+
+/** Guarda el nuevo orden de la cola: la posición en la lista pasa a sort_order. */
+export function reorderOrders(db: AppDb, orderedIds: string[], deviceId: string): void {
+  const now = new Date().toISOString();
+  orderedIds.forEach((id, position) => {
+    const row = db.find('orders', id);
+    if (!row || row.deleted_at != null) return;
+    if (row.sort_order != null && Number(row.sort_order) === position) return;
+    row.sort_order = position;
+    row.updated_at = now;
+    recordChange(
+      db,
+      { table_name: 'orders', row_id: id, operation: 'upsert', payload: JSON.stringify(row) },
+      deviceId,
+    );
+  });
+  db.persist();
+}
+
 export type HabitualOrderCreated = {
   order_id: string;
   customer_id: string;
