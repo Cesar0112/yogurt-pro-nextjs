@@ -66,7 +66,7 @@ export type GithubSyncResult = {
 const API_URL = 'https://api.github.com';
 const TIMEOUT_MS = 20_000;
 
-class GithubRequestError extends Error {
+export class GithubRequestError extends Error {
   constructor(
     readonly status: number,
     message: string,

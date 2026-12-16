@@ -112,6 +112,7 @@ export function iconForRoute(route: string): string {
     case '/configurar-home':
       return 'sliders';
     case '/clientes':
+    case '/usuarios':
       return 'users';
     case '/proveedores-madre':
       return 'flask';

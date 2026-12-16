@@ -264,6 +264,11 @@ export default function ConfiguracionPage() {
             onPress={() => router.push('/sincronizacion')}
           />
           <Button
+            title="Gestionar usuarios"
+            variant="secondary"
+            onPress={() => router.push('/usuarios')}
+          />
+          <Button
             title="Configurar accesos de Home"
             variant="secondary"
             onPress={() => router.push('/configurar-home')}

@@ -11,7 +11,8 @@ import {
   signSession,
   type SessionUser,
 } from '@/lib/auth-core';
-import { getSession, normalizeUsername, verifyCredentials } from '@/lib/server/auth';
+import { normalizeUsername } from '@/lib/auth-users';
+import { getSession, verifyCredentials } from '@/lib/server/auth';
 
 export type LoginState = { error?: string };
 

@@ -45,6 +45,7 @@ const MAIN_GROUPS: NavGroup[] = [
     items: [
       { href: '/configuracion', label: 'Configuración' },
       { href: '/sincronizacion', label: 'Sincronización' },
+      { href: '/usuarios', label: 'Usuarios' },
       { href: '/configurar-home', label: 'Configurar Home' },
       { href: '/mi-pedido', label: 'Vista cliente (prueba)' },
     ],
@@ -63,7 +64,12 @@ const CLIENT_NAV: NavGroup[] = [
 ];
 
 /** Pantallas reservadas al rol administrador. */
-const ADMIN_ONLY_HREFS = new Set(['/configuracion', '/sincronizacion']);
+const ADMIN_ONLY_HREFS = new Set(['/configuracion', '/sincronizacion', '/usuarios']);
+
+/** Rutas permitidas cuando el dispositivo está en rol Cliente. */
+const CLIENT_PATHS = new Set(
+  CLIENT_NAV.flatMap((group) => group.items.map((item) => item.href)),
+);
 
 const ROLE_LABEL: Record<string, string> = {
   master: 'Maestro',
@@ -106,13 +112,10 @@ export function AppShell({ children }: PropsWithChildren) {
   const items = allItems(groups);
 
   useEffect(() => {
-    if (!ready) return;
-    if (isClient && !items.some((item) => pathname === item.href)) {
+    if (!ready || !isClient) return;
+    if (!CLIENT_PATHS.has(pathname)) {
       router.replace('/mi-pedido');
     }
-    // Cierra el menú lateral al cambiar de pantalla.
-    setOpen(false);
-    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [ready, isClient, pathname, router]);
 
   const logout = async () => {
@@ -177,6 +180,7 @@ export function AppShell({ children }: PropsWithChildren) {
                   <Link
                     key={item.href}
                     href={item.href}
+                    onClick={() => setOpen(false)}
                     className={`mb-0.5 flex items-center gap-2.5 rounded-xl px-3 py-2.5 text-[14px] transition-colors ${
                       active
                         ? 'bg-primary-light font-bold text-primary-dark'

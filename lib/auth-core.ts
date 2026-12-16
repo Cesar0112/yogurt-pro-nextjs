@@ -20,6 +20,17 @@ export type SessionUser = {
   role: UserRole;
 };
 
+/** Usuario tal como se guarda en data/usuarios.json. */
+export type StoredUser = {
+  usuario: string;
+  nombre: string;
+  rol: UserRole;
+  activo: boolean;
+  passwordHash: string;
+  createdAt?: string;
+  updatedAt?: string;
+};
+
 export type SessionPayload = SessionUser & {
   iat: number;
   exp: number;

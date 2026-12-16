@@ -1,7 +1,7 @@
 'use client';
 
 import { useRouter } from 'next/navigation';
-import { useEffect, useState } from 'react';
+import { useState } from 'react';
 
 import { useDb } from '@/components/app-provider';
 import { Button, Card, EmptyState, Field, Screen, SectionTitle } from '@/components/ui';
@@ -15,35 +15,21 @@ type CustomerRow = Record<string, unknown>;
 export default function ConfiguracionClientePage() {
   const db = useDb();
   const router = useRouter();
-  const [savedConfig, setSavedConfig] = useState<GithubConfig>({
-    repoUrl: '',
-    user: '',
-    token: '',
-    branch: '',
-  });
-  const [config, setConfig] = useState<GithubConfig>({ repoUrl: '', user: '', token: '', branch: '' });
+  const [savedConfig, setSavedConfig] = useState<GithubConfig>(() => getGithubConfig(db));
+  const [config, setConfig] = useState<GithubConfig>(() => getGithubConfig(db));
   const [tokenInput, setTokenInput] = useState('');
-  const [unlocked, setUnlocked] = useState(false);
-  const [profile, setProfile] = useState<ClientProfile | null>(null);
-  const [editing, setEditing] = useState(false);
-  const [customers, setCustomers] = useState<CustomerRow[]>([]);
+  const [unlocked, setUnlocked] = useState(
+    () => hasConfigAccess(db) || !getGithubConfig(db).token.trim(),
+  );
+  const [profile, setProfile] = useState<ClientProfile | null>(() => getClientProfile(db));
+  const [editing, setEditing] = useState(() => !getClientProfile(db));
+  const [customers, setCustomers] = useState<CustomerRow[]>(
+    () => db.activeRows('customers').slice() as CustomerRow[],
+  );
   const [selectedCustomer, setSelectedCustomer] = useState<CustomerRow | null>(null);
   const [search, setSearch] = useState('');
   const [status, setStatus] = useState('');
   const [busy, setBusy] = useState(false);
-
-  useEffect(() => {
-    const stored = getGithubConfig(db);
-    const access = hasConfigAccess(db);
-    const currentProfile = getClientProfile(db);
-    setSavedConfig(stored);
-    setConfig(stored);
-    setProfile(currentProfile);
-    setUnlocked(access || !stored.token.trim());
-    setEditing(!currentProfile);
-    setCustomers(db.activeRows('customers').slice() as CustomerRow[]);
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, []);
 
   const unlock = () => {
     if (!savedConfig.token.trim()) {

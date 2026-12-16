@@ -1,10 +1,14 @@
 import { cookies } from 'next/headers';
 
-import usuariosData from '@/data/usuarios.json';
+import {
+  findActiveSessionUser,
+  loadAuthUsers,
+  normalizeUsername,
+  sessionUserFromAuthUser,
+} from '@/lib/auth-users';
 import {
   getAuthSecret,
   getDummyPasswordHash,
-  isUserRole,
   SESSION_COOKIE,
   verifyPassword,
   verifySessionToken,
@@ -12,37 +16,16 @@ import {
   type SessionUser,
 } from '@/lib/auth-core';
 
-type StoredUser = {
-  usuario: string;
-  nombre: string;
-  rol: string;
-  activo?: boolean;
-  passwordHash: string;
-};
-
-function loadUsers(): StoredUser[] {
-  const raw = (usuariosData as { usuarios?: unknown }).usuarios;
-  if (!Array.isArray(raw)) return [];
-  return raw.filter(
-    (item): item is StoredUser => Boolean(item && typeof item === 'object' && 'usuario' in item),
-  );
-}
-
-export function normalizeUsername(value: string): string {
-  return value.trim().toLowerCase();
-}
-
 /** Comprueba usuario y contraseña contra data/usuarios.json. */
 export async function verifyCredentials(
   username: string,
   password: string,
 ): Promise<SessionUser | null> {
   const normalized = normalizeUsername(username);
-  const user = loadUsers().find(
-    (item) => normalizeUsername(String(item.usuario ?? '')) === normalized && item.activo !== false,
-  );
+  const user = loadAuthUsers().find((item) => item.usuario === normalized);
+  const sessionUser = user ? sessionUserFromAuthUser(user) : null;
 
-  if (!user || typeof user.passwordHash !== 'string' || !isUserRole(user.rol)) {
+  if (!user || !sessionUser) {
     // Gastamos el mismo tiempo que con un usuario real para no revelar si existe.
     await verifyPassword(password, await getDummyPasswordHash());
     return null;
@@ -51,20 +34,22 @@ export async function verifyCredentials(
   const ok = await verifyPassword(password, user.passwordHash);
   if (!ok) return null;
 
-  return {
-    username: normalized,
-    name: String(user.nombre || normalized),
-    role: user.rol,
-  };
+  return sessionUser;
 }
 
-/** Devuelve la sesión actual si la cookie es válida y no está caducada. */
+/** Devuelve la sesión actual si la cookie es válida, no caducó y la cuenta sigue activa. */
 export async function getSession(): Promise<SessionPayload | null> {
   const secret = getAuthSecret();
   if (!secret) return null;
   const token = (await cookies()).get(SESSION_COOKIE)?.value;
   if (!token) return null;
-  return verifySessionToken(token, secret);
+  const payload = await verifySessionToken(token, secret);
+  if (!payload) return null;
+
+  // Usa el nombre y el rol actuales del archivo de usuarios.
+  const current = findActiveSessionUser(payload.username);
+  if (!current) return null;
+  return { ...payload, name: current.name, role: current.role };
 }
 
 /** Para usar en Server Actions: lanza un error si no hay sesión válida. */
