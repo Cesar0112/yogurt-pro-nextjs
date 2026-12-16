@@ -390,8 +390,8 @@ export default function ProduccionPage() {
     }
   };
 
-  const removeBatch = (batch: ProductionBatch) => {
-    if (!confirmDialog('Eliminar lote', '¿Eliminar este lote?')) return;
+  const removeBatch = async (batch: ProductionBatch) => {
+    if (!(await confirmDialog('Eliminar lote', '¿Eliminar este lote?'))) return;
     try {
       deleteProductionBatch(db, batch.id, deviceId);
       reload();
@@ -482,7 +482,7 @@ export default function ProduccionPage() {
               />
               <div className="mt-2.5 grid grid-cols-2 gap-2">
                 <Button title="Editar" variant="secondary" onPress={() => openEdit(batch)} />
-                <Button title="Eliminar lote" variant="danger" onPress={() => removeBatch(batch)} />
+                <Button title="Eliminar lote" variant="danger" onPress={() => void removeBatch(batch)} />
               </div>
             </Card>
           );

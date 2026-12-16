@@ -53,8 +53,8 @@ export default function HomePage() {
     persist(next, `${moved.label} movido a la posición ${to + 1}.`);
   };
 
-  const removeShortcut = (shortcut: HomeShortcut) => {
-    if (!confirmDialog('Quitar acceso', `¿Quitar "${shortcut.label}" de los accesos directos?`)) {
+  const removeShortcut = async (shortcut: HomeShortcut) => {
+    if (!(await confirmDialog('Quitar acceso', `¿Quitar "${shortcut.label}" de los accesos directos?`))) {
       return;
     }
     const next = shortcuts.filter((item) => item.id !== shortcut.id);
@@ -228,7 +228,7 @@ export default function HomePage() {
                 <button
                   type="button"
                   aria-label={`Quitar ${shortcut.label}`}
-                  onClick={() => removeShortcut(shortcut)}
+                  onClick={() => void removeShortcut(shortcut)}
                   className="ml-auto flex h-7 w-7 items-center justify-center rounded-lg text-muted transition-colors hover:bg-[#FDEDEC] hover:text-danger"
                 >
                   <Icon name="close" size={14} />

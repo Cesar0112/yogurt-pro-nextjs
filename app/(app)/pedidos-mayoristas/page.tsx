@@ -235,10 +235,10 @@ export default function PedidosMayoristasPage() {
     }
   };
 
-  const remove = (order: WholesaleOrderRow) => {
+  const remove = async (order: WholesaleOrderRow) => {
     const parsedDate = parseDateInput(order.order_date);
     const isNotPast = !parsedDate || toDateInputValue(parsedDate) >= toDateInputValue(new Date());
-    if (!confirmDialog('Eliminar pedido', '¿Eliminar este pedido mayorista?')) return;
+    if (!(await confirmDialog('Eliminar pedido', '¿Eliminar este pedido mayorista?'))) return;
     try {
       deleteOrder(db, order.id, deviceId);
       load();
@@ -248,7 +248,7 @@ export default function PedidosMayoristasPage() {
           order.customer_name ?? 'cliente',
           formatDate(order.order_date),
         );
-        if (confirmDialog('Pedido eliminado', '¿Enviar el mensaje de cancelación por WhatsApp?')) {
+        if (await confirmDialog('Pedido eliminado', '¿Enviar el mensaje de cancelación por WhatsApp?')) {
           sendWith(openWhatsApp, 'WhatsApp', order.phone ?? '', message);
         }
       }
@@ -525,7 +525,7 @@ export default function PedidosMayoristasPage() {
               </button>
               <button
                 type="button"
-                onClick={() => remove(order)}
+                onClick={() => void remove(order)}
                 className="rounded-lg bg-[#FDEDEC] px-3 py-2 text-xs font-semibold text-danger"
               >
                 Eliminar

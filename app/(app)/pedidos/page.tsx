@@ -390,7 +390,7 @@ export default function PedidosPage() {
     selectCustomer(customer.id, customer.price_per_order);
   };
 
-  const offerMessage = (
+  const offerMessage = async (
     customer: Customer,
     orderQuantity: number,
     total: number,
@@ -408,7 +408,7 @@ export default function PedidosPage() {
       total,
       formatDate(orderDate),
     );
-    if (confirmDialog('Pedido guardado', `¿Abrir WhatsApp para avisar a ${customer.name}?`)) {
+    if (await confirmDialog('Pedido guardado', `¿Abrir WhatsApp para avisar a ${customer.name}?`)) {
       try {
         openWhatsApp(phone, message);
       } catch (error) {
@@ -480,7 +480,7 @@ export default function PedidosPage() {
       await publishChanges();
       notifyProgress();
       if (isNew && customer) {
-        offerMessage(customer, parsedQuantity, totals.totalPrice, date);
+        await offerMessage(customer, parsedQuantity, totals.totalPrice, date);
       }
     } catch (error) {
       notify('Error', error instanceof Error ? error.message : 'No se pudo guardar');
@@ -523,7 +523,7 @@ export default function PedidosPage() {
   const removeOrder = async (order: Order) => {
     const parsedDate = parseDateInput(order.order_date);
     const isNotPast = !parsedDate || toDateInputValue(parsedDate) >= today;
-    if (!confirmDialog('Cancelar pedido', '¿Cancelar este pedido? Se eliminará del listado.')) return;
+    if (!(await confirmDialog('Cancelar pedido', '¿Cancelar este pedido? Se eliminará del listado.'))) return;
     try {
       deleteOrder(db, order.id, deviceId);
       reload();
@@ -534,7 +534,7 @@ export default function PedidosPage() {
           customer.name,
           formatDate(order.order_date),
         );
-        if (confirmDialog('Pedido cancelado', `¿Abrir WhatsApp para avisar a ${customer.name}?`)) {
+        if (await confirmDialog('Pedido cancelado', `¿Abrir WhatsApp para avisar a ${customer.name}?`)) {
           try {
             openWhatsApp(customer.phone, message);
           } catch (error) {
@@ -625,10 +625,10 @@ export default function PedidosPage() {
       return;
     }
     if (
-      !confirmDialog(
+      !(await confirmDialog(
         'Eliminar pedidos',
         `¿Eliminar ${selectedOrderIds.length} ${selectedOrderIds.length === 1 ? 'pedido' : 'pedidos'}?`,
-      )
+      ))
     ) {
       return;
     }

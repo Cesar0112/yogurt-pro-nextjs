@@ -178,7 +178,7 @@ export default function MiPedidoPage() {
     }
   };
 
-  const submit = () => {
+  const submit = async () => {
     if (!profile) {
       notify('Falta la identificación', 'Configura tu cliente en Configuración.');
       return;
@@ -197,7 +197,7 @@ export default function MiPedidoPage() {
     }
     if (preview) {
       if (
-        confirmDialog(
+        await confirmDialog(
           'Vista de prueba',
           'Como maestro, este pedido se publicará en tu repositorio como si viniera de un cliente. ¿Continuar?',
         )
@@ -308,7 +308,7 @@ export default function MiPedidoPage() {
               title="Enviar pedido"
               loading={busy}
               disabled={busy || !selectedDate || !availableForDay}
-              onPress={submit}
+              onPress={() => void submit()}
             />
             {status ? <p className="mt-3 font-semibold text-primary-dark">{status}</p> : null}
             {selectedDay ? (

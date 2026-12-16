@@ -106,8 +106,8 @@ export default function GastosPage() {
     }
   };
 
-  const remove = (expense: Expense) => {
-    if (!confirmDialog('Eliminar gasto', `¿Eliminar "${expense.concept}"?`)) return;
+  const remove = async (expense: Expense) => {
+    if (!(await confirmDialog('Eliminar gasto', `¿Eliminar "${expense.concept}"?`))) return;
     try {
       deleteExpense(db, expense.id, deviceId);
       reload();
@@ -174,7 +174,7 @@ export default function GastosPage() {
               </button>
               <button
                 type="button"
-                onClick={() => remove(expense)}
+                onClick={() => void remove(expense)}
                 className="rounded-lg bg-[#FDEDEC] px-3 py-2 text-xs font-semibold text-danger"
               >
                 Eliminar

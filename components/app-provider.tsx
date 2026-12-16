@@ -4,6 +4,7 @@ import { createContext, useCallback, useContext, useEffect, useMemo, useState } 
 import type { PropsWithChildren } from 'react';
 
 import { getSessionInfo } from '@/app/actions/auth';
+import { DialogHost } from '@/components/dialog-host';
 import type { SessionUser } from '@/lib/auth-core';
 import type { AppDb } from '@/lib/store';
 import { getDb } from '@/lib/store';
@@ -156,7 +157,12 @@ export function AppProvider({ children }: PropsWithChildren) {
     ],
   );
 
-  return <AppContext.Provider value={value}>{children}</AppContext.Provider>;
+  return (
+    <AppContext.Provider value={value}>
+      {children}
+      <DialogHost />
+    </AppContext.Provider>
+  );
 }
 
 export function useApp(): AppContextValue {

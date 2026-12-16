@@ -191,8 +191,8 @@ export function CrudScreen<T extends { id: string; name: string }>({
     }
   };
 
-  const remove = (item: T) => {
-    if (!confirmDialog('Eliminar', `¿Eliminar "${item.name}"?`)) return;
+  const remove = async (item: T) => {
+    if (!(await confirmDialog('Eliminar', `¿Eliminar "${item.name}"?`))) return;
     try {
       config.remove(db, item.id, deviceId);
       reload();
@@ -408,7 +408,7 @@ export function CrudScreen<T extends { id: string; name: string }>({
                     </button>
                     <button
                       type="button"
-                      onClick={() => remove(item)}
+                      onClick={() => void remove(item)}
                       className="inline-flex items-center gap-1.5 rounded-lg bg-[#FDEDEC] px-3 py-1.5 text-xs font-bold text-danger transition-colors hover:bg-danger hover:text-white"
                     >
                       <Icon name="trash" size={14} />

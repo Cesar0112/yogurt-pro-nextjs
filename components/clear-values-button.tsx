@@ -19,12 +19,12 @@ export function ClearValuesButton({
   const { deviceId } = useApp();
   const [clearing, setClearing] = useState(false);
 
-  const confirm = () => {
+  const confirm = async () => {
     if (
-      !confirmDialog(
+      !(await confirmDialog(
         `Eliminar valores de ${section}`,
         'Se borrarán pedidos, producción y gastos. Clientes y proveedores se conservarán.',
-      )
+      ))
     ) {
       return;
     }
@@ -41,6 +41,6 @@ export function ClearValuesButton({
   };
 
   return (
-    <Button title="Eliminar valores" variant="danger" loading={clearing} disabled={clearing} onPress={confirm} />
+    <Button title="Eliminar valores" variant="danger" loading={clearing} disabled={clearing} onPress={() => void confirm()} />
   );
 }

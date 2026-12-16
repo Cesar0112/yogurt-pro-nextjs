@@ -14,6 +14,7 @@ import {
   SwitchField,
 } from '@/components/ui';
 import { hashPassword, isUserRole, type StoredUser, type UserRole } from '@/lib/auth-core';
+import { confirmDialog } from '@/lib/dialogs';
 import type { GithubConfig } from '@/lib/github-sync';
 import {
   getUsuariosGithubConfig,
@@ -267,7 +268,9 @@ export default function UsuariosPage() {
       setStatus({ text: 'No puedes eliminar tu propia cuenta.', error: true });
       return;
     }
-    if (!window.confirm(`¿Eliminar al usuario "${target.nombre}" (${target.usuario})?`)) return;
+    if (!(await confirmDialog('Eliminar usuario', `¿Eliminar al usuario "${target.nombre}" (${target.usuario})?`))) {
+      return;
+    }
 
     setStatus(null);
     setSaving(true);
