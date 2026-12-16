@@ -3,6 +3,8 @@
 import { createContext, useCallback, useContext, useEffect, useMemo, useState } from 'react';
 import type { PropsWithChildren } from 'react';
 
+import { getSessionInfo } from '@/app/actions/auth';
+import type { SessionUser } from '@/lib/auth-core';
 import type { AppDb } from '@/lib/store';
 import { getDb } from '@/lib/store';
 import { seedDbFromActions } from '@/lib/seed';
@@ -28,6 +30,7 @@ type AppContextValue = {
   deviceId: string;
   role: DeviceRole | null;
   ready: boolean;
+  user: SessionUser | null;
   masterIp: string;
   lastSync: string | null;
   changingRole: boolean;
@@ -43,6 +46,7 @@ export function AppProvider({ children }: PropsWithChildren) {
   const [deviceId, setDeviceId] = useState('');
   const [role, setRoleState] = useState<DeviceRole | null>('master');
   const [ready, setReady] = useState(false);
+  const [user, setUser] = useState<SessionUser | null>(null);
   const [masterIp, setMasterIpState] = useState('');
   const [lastSync, setLastSync] = useState<string | null>(null);
   const [changingRole, setChangingRole] = useState(false);
@@ -55,6 +59,13 @@ export function AppProvider({ children }: PropsWithChildren) {
   useEffect(() => {
     let cancelled = false;
     void (async () => {
+      void getSessionInfo()
+        .then((info) => {
+          if (!cancelled) setUser(info);
+        })
+        .catch(() => {
+          // Si falla la consulta de sesión se muestra la app igualmente.
+        });
       const store = getDb();
       try {
         await seedDbFromActions(store);
@@ -122,6 +133,7 @@ export function AppProvider({ children }: PropsWithChildren) {
       deviceId,
       role,
       ready,
+      user,
       masterIp,
       lastSync,
       changingRole,
@@ -134,6 +146,7 @@ export function AppProvider({ children }: PropsWithChildren) {
       deviceId,
       role,
       ready,
+      user,
       masterIp,
       lastSync,
       changingRole,

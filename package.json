@@ -6,7 +6,8 @@
     "dev": "next dev -p 4000",
     "build": "next build",
     "start": "next start",
-    "lint": "eslint"
+    "lint": "eslint",
+    "usuarios": "node scripts/gestionar-usuarios.mjs"
   },
   "dependencies": {
     "@fontsource-variable/geist": "^5.3.1",

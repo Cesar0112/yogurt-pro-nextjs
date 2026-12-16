@@ -1,0 +1,13 @@
+{
+  "usuarios": [
+    {
+      "usuario": "admin",
+      "nombre": "Administrador",
+      "rol": "admin",
+      "activo": true,
+      "passwordHash": "pbkdf2$210000$OL1dqDiQBJvknv8ShwijwA==$3O1hYLSstJoyfK7k6QBOHrKXBdEZ2qiNooBeBoOk4E0=",
+      "createdAt": "2026-12-16T17:04:49.822Z",
+      "updatedAt": "2026-12-16T17:04:49.822Z"
+    }
+  ]
+}

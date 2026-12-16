@@ -4,6 +4,7 @@ import Link from 'next/link';
 import { usePathname, useRouter } from 'next/navigation';
 import { useEffect, useState, type PropsWithChildren } from 'react';
 
+import { logoutAction } from '@/app/actions/auth';
 import { useApp } from '@/components/app-provider';
 import { Icon, iconForRoute } from '@/components/icons';
 
@@ -61,10 +62,18 @@ const CLIENT_NAV: NavGroup[] = [
   },
 ];
 
+/** Pantallas reservadas al rol administrador. */
+const ADMIN_ONLY_HREFS = new Set(['/configuracion', '/sincronizacion']);
+
 const ROLE_LABEL: Record<string, string> = {
   master: 'Maestro',
   replica: 'Secundario',
   client: 'Cliente',
+};
+
+const USER_ROLE_LABEL: Record<string, string> = {
+  admin: 'Administrador',
+  operador: 'Operador',
 };
 
 function allItems(groups: NavGroup[]): NavItem[] {
@@ -80,13 +89,20 @@ function titleFor(pathname: string, items: NavItem[]): string {
 }
 
 export function AppShell({ children }: PropsWithChildren) {
-  const { ready, role } = useApp();
+  const { ready, role, user } = useApp();
   const pathname = usePathname();
   const router = useRouter();
   const [open, setOpen] = useState(false);
 
   const isClient = role === 'client';
-  const groups = isClient ? CLIENT_NAV : MAIN_GROUPS;
+  const isAdmin = user?.role === 'admin';
+  const baseGroups = isClient ? CLIENT_NAV : MAIN_GROUPS;
+  const groups = isAdmin
+    ? baseGroups
+    : baseGroups.map((group) => ({
+        ...group,
+        items: group.items.filter((item) => !ADMIN_ONLY_HREFS.has(item.href)),
+      }));
   const items = allItems(groups);
 
   useEffect(() => {
@@ -98,6 +114,15 @@ export function AppShell({ children }: PropsWithChildren) {
     setOpen(false);
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [ready, isClient, pathname, router]);
+
+  const logout = async () => {
+    try {
+      await logoutAction();
+    } finally {
+      router.replace('/login');
+      router.refresh();
+    }
+  };
 
   if (!ready) {
     return (
@@ -172,13 +197,26 @@ export function AppShell({ children }: PropsWithChildren) {
         </nav>
 
         <div className="border-t border-line/80 px-5 py-4">
-          <p className="text-[11px] font-semibold tracking-wide text-muted uppercase">
+          <p className="text-[11px] font-semibold tracking-wide text-muted uppercase">Sesión</p>
+          <p className="mt-1 truncate text-sm font-bold text-ink">{user?.name ?? 'Sin usuario'}</p>
+          {user ? (
+            <p className="text-xs text-muted">{USER_ROLE_LABEL[user.role] ?? user.role}</p>
+          ) : null}
+          <p className="mt-2 text-[11px] font-semibold tracking-wide text-muted uppercase">
             Rol del dispositivo
           </p>
-          <p className="mt-1 flex items-center gap-2 text-sm font-bold text-ink">
+          <p className="mt-0.5 flex items-center gap-2 text-xs font-bold text-ink">
             <span className="h-2 w-2 rounded-full bg-primary" />
             {ROLE_LABEL[role ?? ''] ?? 'Sin definir'}
           </p>
+          <button
+            type="button"
+            onClick={() => void logout()}
+            className="mt-3 inline-flex w-full items-center justify-center gap-2 rounded-xl border border-line bg-surface px-3 py-2 text-[13px] font-semibold text-primary-dark transition-colors hover:bg-primary-light/60"
+          >
+            <Icon name="logout" size={15} />
+            Cerrar sesión
+          </button>
         </div>
       </aside>
 
