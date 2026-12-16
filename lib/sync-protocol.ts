@@ -9,6 +9,11 @@ export const GITHUB_REPO_URL_KEY = 'github_repo_url';
 export const GITHUB_USER_KEY = 'github_user';
 export const GITHUB_TOKEN_KEY = 'github_token';
 export const GITHUB_BRANCH_KEY = 'github_branch';
+/** Conexión aparte para el repositorio del frontend (donde vive data/usuarios.json). */
+export const USUARIOS_REPO_URL_KEY = 'usuarios_repo_url';
+export const USUARIOS_USER_KEY = 'usuarios_github_user';
+export const USUARIOS_TOKEN_KEY = 'usuarios_github_token';
+export const USUARIOS_BRANCH_KEY = 'usuarios_github_branch';
 export const DEVICE_NAME_KEY = 'device_name';
 export const HOME_SHORTCUTS_KEY = 'home_shortcuts';
 export const CLIENT_PROFILE_KEY = 'client_profile';

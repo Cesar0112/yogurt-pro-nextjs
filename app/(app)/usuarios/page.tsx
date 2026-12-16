@@ -1,6 +1,5 @@
 'use client';
 
-import { useRouter } from 'next/navigation';
 import { useEffect, useState } from 'react';
 
 import { useApp, useDb } from '@/components/app-provider';
@@ -15,8 +14,14 @@ import {
   SwitchField,
 } from '@/components/ui';
 import { hashPassword, isUserRole, type StoredUser, type UserRole } from '@/lib/auth-core';
-import { getGithubConfig, isGithubConfigured } from '@/lib/github-sync';
-import { loadUsuariosFromGithub, saveUsuariosToGithub } from '@/lib/usuarios-sync';
+import type { GithubConfig } from '@/lib/github-sync';
+import {
+  getUsuariosGithubConfig,
+  isUsuariosGithubConfigured,
+  loadUsuariosFromGithub,
+  saveUsuariosToGithub,
+  setUsuariosGithubConfig,
+} from '@/lib/usuarios-sync';
 
 const USERNAME_PATTERN = /^[a-z0-9._-]{3,32}$/;
 
@@ -41,11 +46,16 @@ function messageFrom(error: unknown, fallback: string): string {
 
 export default function UsuariosPage() {
   const db = useDb();
-  const router = useRouter();
   const { user: sessionUser } = useApp();
 
-  const [config] = useState(() => getGithubConfig(db));
-  const configured = isGithubConfigured(config);
+  const [savedConfig, setSavedConfig] = useState<GithubConfig>(() => getUsuariosGithubConfig(db));
+  const [config, setConfig] = useState<GithubConfig>(() => getUsuariosGithubConfig(db));
+  const configured = isUsuariosGithubConfigured(savedConfig);
+  const hasUnsavedChanges =
+    config.repoUrl !== savedConfig.repoUrl ||
+    config.user !== savedConfig.user ||
+    config.token !== savedConfig.token ||
+    config.branch !== savedConfig.branch;
 
   const [usuarios, setUsuarios] = useState<StoredUser[] | null>(null);
   const [loading, setLoading] = useState(configured);
@@ -65,7 +75,7 @@ export default function UsuariosPage() {
   useEffect(() => {
     if (!configured) return;
     let cancelled = false;
-    loadUsuariosFromGithub(config)
+    loadUsuariosFromGithub(savedConfig)
       .then((list) => {
         if (!cancelled) setUsuarios(list);
       })
@@ -80,14 +90,33 @@ export default function UsuariosPage() {
     return () => {
       cancelled = true;
     };
-  }, [config, configured]);
+  }, [savedConfig, configured]);
 
-  const reload = async () => {
+  const saveConfig = () => {
+    if (!config.repoUrl.trim() || !config.user.trim() || !config.token.trim()) {
+      setStatus({ text: 'Completa la URL del repositorio, el usuario y el token.', error: true });
+      return;
+    }
+    setUsuariosGithubConfig(db, config);
+    setSavedConfig({ ...config });
+    setUsuarios(null);
     setLoading(true);
     setLoadError('');
-    setStatus(null);
+    setStatus({ text: 'Conexión guardada en este dispositivo. Cargando usuarios…' });
+  };
+
+  const reload = async () => {
+    if (hasUnsavedChanges) {
+      setStatus({
+        text: 'Guarda la conexión para cargar los usuarios con los datos nuevos.',
+        error: true,
+      });
+      return;
+    }
+    setLoading(true);
+    setLoadError('');
     try {
-      setUsuarios(await loadUsuariosFromGithub(config));
+      setUsuarios(await loadUsuariosFromGithub(savedConfig));
     } catch (error) {
       setLoadError(messageFrom(error, 'No se pudieron cargar los usuarios.'));
     } finally {
@@ -132,6 +161,10 @@ export default function UsuariosPage() {
   const saveUser = async () => {
     if (saving || !usuarios) return;
     setStatus(null);
+    if (hasUnsavedChanges) {
+      setStatus({ text: 'Guarda la conexión antes de guardar usuarios.', error: true });
+      return;
+    }
 
     const normalized = username.trim().toLowerCase();
     const nombre = name.trim() || normalized;
@@ -211,7 +244,7 @@ export default function UsuariosPage() {
         throw new Error('Debe quedar al menos un administrador activo.');
       }
 
-      await saveUsuariosToGithub(config, next);
+      await saveUsuariosToGithub(savedConfig, next);
       setUsuarios(next);
       closeForm();
       setStatus({
@@ -226,6 +259,10 @@ export default function UsuariosPage() {
 
   const deleteUser = async (target: StoredUser) => {
     if (saving || !usuarios) return;
+    if (hasUnsavedChanges) {
+      setStatus({ text: 'Guarda la conexión antes de eliminar usuarios.', error: true });
+      return;
+    }
     if (isSelf(target)) {
       setStatus({ text: 'No puedes eliminar tu propia cuenta.', error: true });
       return;
@@ -240,7 +277,7 @@ export default function UsuariosPage() {
       if (activeAdmins === 0) {
         throw new Error('Debe quedar al menos un administrador activo.');
       }
-      await saveUsuariosToGithub(config, next);
+      await saveUsuariosToGithub(savedConfig, next);
       setUsuarios(next);
       if (editingUsername === target.usuario) closeForm();
       setStatus({
@@ -261,31 +298,67 @@ export default function UsuariosPage() {
         administrador puede abrir esta pantalla.
       </p>
 
-      {!configured ? (
-        <Card>
-          <p className="mb-2 text-[13px] leading-[19px] text-muted">
-            Para gestionar los usuarios necesitas la conexión con GitHub del dispositivo. Los cambios
-            se guardan en <strong>data/usuarios.json</strong> del repositorio y Netlify los publica
-            en el siguiente despliegue.
-          </p>
-          <Button
-            title="Ir a Sincronización"
-            onPress={() => router.push('/sincronizacion')}
-          />
-        </Card>
-      ) : (
-        <>
-          {status ? (
-            <p
-              role={status.error ? 'alert' : 'status'}
-              className={`mb-4 rounded-xl px-3 py-2 text-sm font-semibold ${
-                status.error ? 'bg-[#FDEDEC] text-danger' : 'bg-primary-light text-primary-dark'
-              }`}
-            >
-              {status.text}
-            </p>
-          ) : null}
+      {status ? (
+        <p
+          role={status.error ? 'alert' : 'status'}
+          className={`mb-4 rounded-xl px-3 py-2 text-sm font-semibold ${
+            status.error ? 'bg-[#FDEDEC] text-danger' : 'bg-primary-light text-primary-dark'
+          }`}
+        >
+          {status.text}
+        </p>
+      ) : null}
 
+      <Card>
+        <SectionTitle>Conexión con el repositorio de la app</SectionTitle>
+        <p className="mb-3 text-[13px] leading-[19px] text-muted">
+          Este es el repositorio del frontend, donde está <strong>data/usuarios.json</strong>. Es
+          independiente del repositorio de Sincronización. Usa un token con permiso de lectura y
+          escritura sobre este repositorio; el token se guarda solo en este dispositivo.
+        </p>
+        <Field
+          label="URL del repositorio"
+          value={config.repoUrl}
+          onChangeText={(value) => setConfig((current) => ({ ...current, repoUrl: value }))}
+          placeholder="https://github.com/usuario/yogurt-pro-nextjs"
+          autoCapitalize="none"
+        />
+        <Field
+          label="Usuario"
+          value={config.user}
+          onChangeText={(value) => setConfig((current) => ({ ...current, user: value }))}
+          placeholder="usuario"
+          autoCapitalize="none"
+        />
+        <Field
+          label="Token de acceso"
+          value={config.token}
+          onChangeText={(value) => setConfig((current) => ({ ...current, token: value }))}
+          placeholder="Token con permisos de lectura y escritura"
+          secureTextEntry
+          autoCapitalize="none"
+        />
+        <Field
+          label="Rama (opcional)"
+          value={config.branch}
+          onChangeText={(value) => setConfig((current) => ({ ...current, branch: value }))}
+          placeholder="main (por defecto)"
+          autoCapitalize="none"
+        />
+        <Button
+          title="Guardar conexión"
+          disabled={saving || !hasUnsavedChanges}
+          onPress={saveConfig}
+        />
+        {configured && hasUnsavedChanges ? (
+          <p className="mt-2 text-xs text-muted">
+            Guarda la conexión para cargar y editar los usuarios.
+          </p>
+        ) : null}
+      </Card>
+
+      {configured ? (
+        <>
           {formOpen ? (
             <Card>
               <SectionTitle>{editingUsername ? 'Editar usuario' : 'Nuevo usuario'}</SectionTitle>
@@ -461,7 +534,7 @@ export default function UsuariosPage() {
             cuenta.
           </p>
         </>
-      )}
+      ) : null}
     </Screen>
   );
 }

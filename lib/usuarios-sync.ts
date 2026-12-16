@@ -2,11 +2,41 @@ import { isUserRole, type StoredUser } from '@/lib/auth-core';
 import {
   downloadGithubFile,
   GithubRequestError,
+  isGithubConfigured,
   uploadGithubFile,
   type GithubConfig,
 } from '@/lib/github-sync';
+import { getSetting, setSetting } from '@/lib/sync';
+import {
+  USUARIOS_BRANCH_KEY,
+  USUARIOS_REPO_URL_KEY,
+  USUARIOS_TOKEN_KEY,
+  USUARIOS_USER_KEY,
+} from '@/lib/sync-protocol';
+import type { AppDb } from '@/lib/store';
 
 export const USUARIOS_FILE = 'data/usuarios.json';
+
+/** Conexión al repositorio del frontend; es independiente de la conexión de Sincronización. */
+export function getUsuariosGithubConfig(db: AppDb): GithubConfig {
+  return {
+    repoUrl: getSetting(db, USUARIOS_REPO_URL_KEY) ?? '',
+    user: getSetting(db, USUARIOS_USER_KEY) ?? '',
+    token: getSetting(db, USUARIOS_TOKEN_KEY) ?? '',
+    branch: getSetting(db, USUARIOS_BRANCH_KEY) ?? '',
+  };
+}
+
+export function setUsuariosGithubConfig(db: AppDb, config: GithubConfig): void {
+  setSetting(db, USUARIOS_REPO_URL_KEY, config.repoUrl.trim());
+  setSetting(db, USUARIOS_USER_KEY, config.user.trim());
+  setSetting(db, USUARIOS_TOKEN_KEY, config.token.trim());
+  setSetting(db, USUARIOS_BRANCH_KEY, config.branch.trim());
+}
+
+export function isUsuariosGithubConfigured(config: GithubConfig): boolean {
+  return isGithubConfigured(config);
+}
 
 /** Lee data/usuarios.json del repositorio. Si el archivo no existe, devuelve lista vacía. */
 export async function loadUsuariosFromGithub(config: GithubConfig): Promise<StoredUser[]> {
