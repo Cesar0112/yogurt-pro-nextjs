@@ -2,8 +2,11 @@ import { NextResponse, type NextRequest } from 'next/server';
 
 import { getAuthSecret, SESSION_COOKIE, verifySessionToken } from '@/lib/auth-core';
 
-/** Rutas que solo puede usar el rol administrador. */
-const ADMIN_ONLY = ['/configuracion', '/sincronizacion', '/usuarios'];
+/** Rutas que solo puede usar el rol administrador (maestro o réplica). */
+const ADMIN_ONLY = ['/configuracion', '/sincronizacion', '/configurar-home', '/usuarios'];
+
+/** Rutas reservadas solo al usuario maestro. */
+const MASTER_ONLY = ['/usuarios'];
 
 function clearSessionCookie(response: NextResponse): NextResponse {
   response.cookies.set(SESSION_COOKIE, '', {
@@ -43,6 +46,13 @@ export async function proxy(request: NextRequest) {
     (route) => pathname === route || pathname.startsWith(`${route}/`),
   );
   if (isAdminRoute && session.role !== 'admin') {
+    return NextResponse.redirect(new URL('/', request.url));
+  }
+
+  const isMasterRoute = MASTER_ONLY.some(
+    (route) => pathname === route || pathname.startsWith(`${route}/`),
+  );
+  if (isMasterRoute && session.backendRole !== 'master') {
     return NextResponse.redirect(new URL('/', request.url));
   }
 

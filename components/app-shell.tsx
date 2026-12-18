@@ -6,7 +6,7 @@ import { useEffect, useState, type PropsWithChildren } from 'react';
 
 import { logoutAction } from '@/app/actions/auth';
 import { useApp } from '@/components/app-provider';
-import { clearBackendSession } from '@/lib/backend-api';
+import { clearBackendSession, getBackendConfig } from '@/lib/backend-api';
 import { Icon, iconForRoute } from '@/components/icons';
 
 type NavItem = { href: string; label: string };
@@ -64,8 +64,11 @@ const CLIENT_NAV: NavGroup[] = [
   },
 ];
 
-/** Pantallas reservadas al rol administrador. */
-const ADMIN_ONLY_HREFS = new Set(['/configuracion', '/sincronizacion', '/usuarios']);
+/** Pantallas reservadas al rol administrador (maestro o réplica). */
+const ADMIN_ONLY_HREFS = new Set(['/configuracion', '/sincronizacion', '/configurar-home', '/usuarios']);
+
+/** Pantallas reservadas solo al usuario maestro. */
+const MASTER_ONLY_HREFS = new Set(['/usuarios']);
 
 /** Rutas permitidas cuando el dispositivo está en rol Cliente. */
 const CLIENT_PATHS = new Set(
@@ -75,6 +78,12 @@ const CLIENT_PATHS = new Set(
 const ROLE_LABEL: Record<string, string> = {
   master: 'Maestro',
   replica: 'Secundario',
+  client: 'Cliente',
+};
+
+const USER_BACKEND_ROLE_LABEL: Record<string, string> = {
+  master: 'Maestro',
+  replica: 'Réplica',
   client: 'Cliente',
 };
 
@@ -103,13 +112,17 @@ export function AppShell({ children }: PropsWithChildren) {
 
   const isClient = role === 'client';
   const isAdmin = user?.role === 'admin';
+  const backendRole = user?.backendRole ?? getBackendConfig().user?.role ?? '';
+  const isMaster = backendRole === 'master';
   const baseGroups = isClient ? CLIENT_NAV : MAIN_GROUPS;
-  const groups = isAdmin
-    ? baseGroups
-    : baseGroups.map((group) => ({
-        ...group,
-        items: group.items.filter((item) => !ADMIN_ONLY_HREFS.has(item.href)),
-      }));
+  const groups = baseGroups.map((group) => ({
+    ...group,
+    items: group.items.filter((item) => {
+      if (ADMIN_ONLY_HREFS.has(item.href) && !isAdmin) return false;
+      if (MASTER_ONLY_HREFS.has(item.href) && !isMaster) return false;
+      return true;
+    }),
+  }));
   const items = allItems(groups);
 
   useEffect(() => {
@@ -209,11 +222,15 @@ export function AppShell({ children }: PropsWithChildren) {
             <p className="text-xs text-muted">{USER_ROLE_LABEL[user.role] ?? user.role}</p>
           ) : null}
           <p className="mt-2 text-[11px] font-semibold tracking-wide text-muted uppercase">
-            Rol del dispositivo
+            Rol de usuario
           </p>
           <p className="mt-0.5 flex items-center gap-2 text-xs font-bold text-ink">
             <span className="h-2 w-2 rounded-full bg-primary" />
-            {ROLE_LABEL[role ?? ''] ?? 'Sin definir'}
+            {USER_BACKEND_ROLE_LABEL[
+              (user?.backendRole ?? getBackendConfig().user?.role ?? '')
+            ] ??
+              ROLE_LABEL[role ?? ''] ??
+              'Sin definir'}
           </p>
           <button
             type="button"
@@ -246,7 +263,11 @@ export function AppShell({ children }: PropsWithChildren) {
           </div>
           <span className="hidden items-center gap-1.5 rounded-full bg-primary-light px-3 py-1.5 text-xs font-bold text-primary-dark sm:inline-flex">
             <span className="h-1.5 w-1.5 rounded-full bg-primary" />
-            {ROLE_LABEL[role ?? ''] ?? 'Sin definir'}
+            {USER_BACKEND_ROLE_LABEL[
+              (user?.backendRole ?? getBackendConfig().user?.role ?? '')
+            ] ??
+              ROLE_LABEL[role ?? ''] ??
+              'Sin definir'}
           </span>
         </header>
 

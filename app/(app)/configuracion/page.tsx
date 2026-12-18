@@ -60,6 +60,7 @@ export default function ConfiguracionPage() {
   const db = useDb();
   const router = useRouter();
   const { role, deviceId, lastSync, setRole, changingRole, user } = useApp();
+  const isMasterUser = (user?.backendRole ?? getBackendConfig().user?.role) === 'master';
 
   const [price, setPrice] = useState(() => {
     const value = getDefaultYogurtPrice(db);
@@ -421,11 +422,13 @@ export default function ConfiguracionPage() {
             variant="secondary"
             onPress={() => router.push('/sincronizacion')}
           />
-          <Button
-            title="Gestionar usuarios"
-            variant="secondary"
-            onPress={() => router.push('/usuarios')}
-          />
+          {isMasterUser ? (
+            <Button
+              title="Gestionar usuarios"
+              variant="secondary"
+              onPress={() => router.push('/usuarios')}
+            />
+          ) : null}
           <Button
             title="Configurar accesos de Home"
             variant="secondary"

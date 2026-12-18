@@ -176,7 +176,13 @@ export async function logoutAction(): Promise<void> {
 export async function getSessionInfo(): Promise<SessionUser | null> {
   const session = await getSession();
   if (!session || !isUserRole(session.role)) return null;
-  return { username: session.username, name: session.name, role: session.role };
+  return {
+    username: session.username,
+    name: session.name,
+    role: session.role,
+    ...(session.backendRole ? { backendRole: session.backendRole } : {}),
+    ...(session.backendUserId ? { backendUserId: session.backendUserId } : {}),
+  };
 }
 
 export type BackendSessionInfo = {

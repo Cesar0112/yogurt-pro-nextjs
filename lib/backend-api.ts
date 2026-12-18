@@ -97,6 +97,7 @@ export function saveBackendConfig(next: Partial<BackendConfig>): void {
 export function clearBackendSession(): void {
   remove(KEYS.token);
   remove(KEYS.user);
+  remove(KEYS.lastSync);
 }
 
 export function isBackendConnected(): boolean {
