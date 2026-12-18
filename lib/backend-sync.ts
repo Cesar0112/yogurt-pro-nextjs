@@ -1,6 +1,7 @@
 import {
   backendBootstrap,
   getBackendConfig,
+  isBackendBootstrapFresh,
   setBackendLastSync,
 } from './backend-api';
 import { SYNC_TABLES } from './constants';
@@ -80,6 +81,14 @@ export type BootstrapResult = {
   counts: Record<string, number>;
   total: number;
 };
+
+export async function pullBackendBootstrapIfNeeded(
+  db: AppDb,
+  force = false,
+): Promise<BootstrapResult | null> {
+  if (!force && isBackendBootstrapFresh()) return null;
+  return pullBackendBootstrap(db);
+}
 
 export async function pullBackendBootstrap(db: AppDb): Promise<BootstrapResult> {
   if (!getBackendConfig().token) {

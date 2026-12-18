@@ -111,6 +111,20 @@ export function setBackendLastSync(value: string): void {
   write(KEYS.lastSync, value);
 }
 
+/** Indica si la última descarga del backend es reciente (por defecto 5 minutos). */
+export function isBackendBootstrapFresh(maxAgeMs = 5 * 60 * 1000): boolean {
+  const last = getBackendLastSync();
+  if (!last) return false;
+  const time = Date.parse(last);
+  if (Number.isNaN(time)) return false;
+  return Date.now() - time < maxAgeMs;
+}
+
+/** Marca la caché del bootstrap como inválida para que la próxima carga vuelva a descargar. */
+export function invalidateBackendBootstrapCache(): void {
+  remove(KEYS.lastSync);
+}
+
 /* ---------- Peticiones ---------- */
 
 export class BackendError extends Error {
