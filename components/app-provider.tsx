@@ -9,7 +9,7 @@ import type { SessionUser } from '@/lib/auth-core';
 import type { AppDb } from '@/lib/store';
 import { getDb } from '@/lib/store';
 import { getBackendConfig, saveBackendConfig } from '@/lib/backend-api';
-import { pullBackendBootstrap } from '@/lib/backend-sync';
+import { pullBackendBootstrapIfNeeded } from '@/lib/backend-sync';
 import { hasConfigAccess, revokeConfigAccess } from '@/lib/config-access';
 import {
   getDeviceRole,
@@ -84,7 +84,7 @@ export function AppProvider({ children }: PropsWithChildren) {
       }
       if (getBackendConfig().token) {
         try {
-          await pullBackendBootstrap(store);
+          await pullBackendBootstrapIfNeeded(store);
         } catch (error) {
           console.error('No se pudieron cargar los datos del backend:', error);
         }

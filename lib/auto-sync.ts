@@ -1,4 +1,5 @@
 import type { AppDb } from './store';
+import { invalidateBackendBootstrapCache } from './backend-api';
 import { publishRemainingAvailability } from './availability-auto';
 import type { DeviceRole } from './sync-protocol';
 import {
@@ -79,6 +80,8 @@ export async function publishOrdersOnChange(
     if (role === 'master' || role === 'replica') {
       await publishRemainingAvailability(db);
     }
+    // La mutación invalida la caché del bootstrap: la próxima carga vuelve a descargar.
+    invalidateBackendBootstrapCache();
     return { ok: true, message: 'Pedido guardado y publicado en GitHub.' };
   } catch (error) {
     return {
