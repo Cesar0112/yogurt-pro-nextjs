@@ -29,15 +29,15 @@ export default function LoginPage() {
           className="rounded-2xl border border-line/80 bg-surface p-6 shadow-[0_1px_2px_rgba(16,40,28,0.04),0_18px_40px_-24px_rgba(16,40,28,0.45)]"
         >
           <label className="mb-4 block text-[13px] font-semibold text-muted">
-            Usuario
+            Correo electrónico
             <input
-              name="usuario"
+              name="email"
               type="text"
               required
               autoComplete="username"
               autoCapitalize="none"
               spellCheck={false}
-              placeholder="Tu usuario"
+              placeholder="tu@correo.com"
               disabled={pending}
               className={inputClass}
             />
@@ -81,7 +81,8 @@ export default function LoginPage() {
           </button>
 
           <p className="mt-4 text-center text-xs leading-[17px] text-muted">
-            Solo pueden entrar las personas dadas de alta en el sistema.
+            Entra con tu correo y contraseña del sistema. Si no hay conexión con el servidor, puedes
+            entrar con un usuario local.
           </p>
         </form>
       </div>

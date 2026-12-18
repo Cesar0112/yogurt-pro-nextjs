@@ -7,7 +7,8 @@
     "build": "next build",
     "start": "next start",
     "lint": "eslint",
-    "usuarios": "node scripts/gestionar-usuarios.mjs"
+    "usuarios": "node scripts/gestionar-usuarios.mjs",
+    "probar:backend": "node --env-file-if-exists=.env.local scripts/probar-backend.mjs"
   },
   "dependencies": {
     "@fontsource-variable/geist": "^5.3.1",

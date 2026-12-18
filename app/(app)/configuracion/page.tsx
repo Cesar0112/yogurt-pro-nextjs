@@ -5,6 +5,16 @@ import { useState } from 'react';
 
 import { useApp, useDb } from '@/components/app-provider';
 import { Button, Card, Field, Row, Screen, SectionTitle } from '@/components/ui';
+import {
+  backendHealth,
+  connectBackend,
+  disconnectBackend,
+  getBackendConfig,
+  getBackendLastSync,
+  isBackendConnected,
+  type BackendConfig,
+} from '@/lib/backend-api';
+import { pullBackendBootstrap } from '@/lib/backend-sync';
 import { grantConfigAccess, hasConfigAccess } from '@/lib/config-access';
 import { formatDate, parsePositiveNumber } from '@/lib/format';
 import { getGithubConfig, isGithubConfigured } from '@/lib/github-sync';
@@ -69,6 +79,14 @@ export default function ConfiguracionPage() {
   const [roleError, setRoleError] = useState(false);
   const [unlocked, setUnlocked] = useState(() => hasConfigAccess(db));
   const [tokenInput, setTokenInput] = useState('');
+
+  const [backend, setBackend] = useState<BackendConfig>(() => getBackendConfig());
+  const [backendConnected, setBackendConnected] = useState(() => isBackendConnected());
+  const [backendLastSync, setBackendLastSync] = useState(() => getBackendLastSync());
+  const [backendBusy, setBackendBusy] = useState('');
+  const [backendStatus, setBackendStatus] = useState<{ text: string; error?: boolean } | null>(
+    null,
+  );
 
   const githubConfigured = isGithubConfigured(getGithubConfig(db));
   const roleLocked = isLockedRole(role);
@@ -135,6 +153,71 @@ export default function ConfiguracionPage() {
       showRoleStatus('Acceso desbloqueado durante 30 minutos.');
     } else {
       showRoleStatus('El token no coincide con el guardado.', true);
+    }
+  };
+
+  const showBackendStatus = (message: string, error = false) => {
+    setBackendStatus({ text: message, error });
+  };
+
+  const backendErrorMessage = (error: unknown) =>
+    error instanceof Error ? error.message : 'No se pudo completar la conexión con el backend.';
+
+  const testBackend = async () => {
+    setBackendBusy('test');
+    setBackendStatus(null);
+    try {
+      const health = await backendHealth(backend.url.trim());
+      showBackendStatus(
+        `Conexión correcta con ${health.app ?? 'el backend'}${health.service ? ` (${health.service})` : ''}.`,
+      );
+    } catch (error) {
+      showBackendStatus(backendErrorMessage(error), true);
+    } finally {
+      setBackendBusy('');
+    }
+  };
+
+  const connectToBackend = async () => {
+    if (!backend.url.trim() || !backend.email.trim() || !backend.password) {
+      showBackendStatus('Completa la URL, el correo y la contraseña del backend.', true);
+      return;
+    }
+    setBackendBusy('connect');
+    setBackendStatus(null);
+    try {
+      const session = await connectBackend({
+        url: backend.url,
+        email: backend.email,
+        password: backend.password,
+      });
+      const result = await pullBackendBootstrap(db);
+      setBackend(getBackendConfig());
+      setBackendConnected(true);
+      setBackendLastSync(getBackendLastSync());
+      setPrice(String(getDefaultYogurtPrice(db) || ''));
+      setGoal(String(getDailyRetailGoal(db) || ''));
+      showBackendStatus(
+        `Conectado como ${session.user.name}. Se descargaron ${result.total} registros del backend.`,
+      );
+    } catch (error) {
+      setBackendConnected(isBackendConnected());
+      showBackendStatus(backendErrorMessage(error), true);
+    } finally {
+      setBackendBusy('');
+    }
+  };
+
+  const disconnectFromBackend = async () => {
+    setBackendBusy('disconnect');
+    setBackendStatus(null);
+    try {
+      await disconnectBackend();
+      showBackendStatus('Backend desconectado. Los datos locales se mantienen.');
+    } finally {
+      setBackend(getBackendConfig());
+      setBackendConnected(false);
+      setBackendBusy('');
     }
   };
 
@@ -248,6 +331,80 @@ export default function ConfiguracionPage() {
       </Card>
 
       <Card>
+        <SectionTitle>Backend (API)</SectionTitle>
+        <p className="mb-3 text-[13px] leading-[19px] text-muted">
+          Conexión con la API del negocio. Al conectar se descargan clientes, proveedores, pedidos,
+          producción, gastos y ajustes del backend y se reemplazan los datos locales del navegador.
+        </p>
+        <Field
+          label="URL del backend"
+          value={backend.url}
+          onChangeText={(value) => setBackend((current) => ({ ...current, url: value }))}
+          placeholder="https://backend..."
+          autoCapitalize="none"
+        />
+        <Field
+          label="Correo"
+          value={backend.email}
+          onChangeText={(value) => setBackend((current) => ({ ...current, email: value }))}
+          placeholder="correo@ejemplo.com"
+          type="email-address"
+          autoCapitalize="none"
+        />
+        <Field
+          label="Contraseña"
+          value={backend.password}
+          onChangeText={(value) => setBackend((current) => ({ ...current, password: value }))}
+          placeholder="Contraseña del backend"
+          secureTextEntry
+          autoCapitalize="none"
+        />
+        <div className="mt-1 grid gap-2 sm:grid-cols-2">
+          <Button
+            title="Probar conexión"
+            variant="secondary"
+            loading={backendBusy === 'test'}
+            disabled={Boolean(backendBusy)}
+            onPress={() => void testBackend()}
+          />
+          <Button
+            title={backendConnected ? 'Reconectar y actualizar datos' : 'Conectar y descargar datos'}
+            loading={backendBusy === 'connect'}
+            disabled={Boolean(backendBusy)}
+            onPress={() => void connectToBackend()}
+          />
+        </div>
+        {backendConnected ? (
+          <>
+            <Row
+              label="Estado"
+              value={`Conectado${backend.user ? ` como ${backend.user.name} (${backend.user.email})` : ''}`}
+            />
+            <Row
+              label="Última descarga"
+              value={backendLastSync ? formatDate(backendLastSync) : 'Nunca'}
+            />
+            <Button
+              title="Desconectar backend"
+              variant="secondary"
+              loading={backendBusy === 'disconnect'}
+              disabled={Boolean(backendBusy)}
+              onPress={() => void disconnectFromBackend()}
+            />
+          </>
+        ) : (
+          <Row label="Estado" value="Sin conectar" />
+        )}
+        {backendStatus ? (
+          <p
+            className={`mt-3 text-sm font-semibold ${backendStatus.error ? 'text-danger' : 'text-primary-dark'}`}
+          >
+            {backendStatus.text}
+          </p>
+        ) : null}
+      </Card>
+
+      <Card>
         <SectionTitle>Cuenta y conexión</SectionTitle>
         {user ? (
           <>
@@ -256,6 +413,7 @@ export default function ConfiguracionPage() {
           </>
         ) : null}
         <Row label="Conexión con GitHub" value={githubConfigured ? 'Configurada' : 'Sin configurar'} />
+        <Row label="Conexión con el backend" value={backendConnected ? 'Conectada' : 'Sin conectar'} />
         <Row label="Última sincronización" value={lastSync ? formatDate(lastSync) : 'Nunca'} />
         <div className="mt-3 grid gap-2 sm:grid-cols-2">
           <Button

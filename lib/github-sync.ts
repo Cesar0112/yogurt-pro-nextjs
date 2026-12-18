@@ -162,6 +162,9 @@ function describeHttpError(status: number, data: unknown): string {
     return 'No se encontró el repositorio o la ruta indicada. Revisa la URL y el token.';
   }
   if (status === 422) {
+    if (/"?sha"?/i.test(message)) {
+      return 'GitHub rechazó la operación: el archivo ya existe en esa rama, pero no se pudo leer su identificador (sha) antes de guardar. Revisa la rama configurada y el permiso Contenidos (lectura y escritura) del token.';
+    }
     return `GitHub rechazó la operación: ${message || 'revisa la configuración del repositorio.'}`;
   }
   return message || `Error HTTP ${status} al comunicarse con GitHub.`;
@@ -271,7 +274,12 @@ export async function uploadGithubFile(
     const existing = await githubRequest(config, path);
     if (existing.data && typeof existing.data === 'object') {
       const file = existing.data as Record<string, unknown>;
-      if (typeof file.sha === 'string') sha = file.sha;
+      if (typeof file.sha === 'string' && file.sha) sha = file.sha;
+    }
+    if (!sha) {
+      throw new Error(
+        `GitHub no devolvió el identificador (sha) de ${path}. Revisa la URL del repositorio y la rama configurada.`,
+      );
     }
   } catch (error) {
     if (!(error instanceof GithubRequestError && error.status === 404)) throw error;

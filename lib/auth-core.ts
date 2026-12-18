@@ -18,6 +18,10 @@ export type SessionUser = {
   username: string;
   name: string;
   role: UserRole;
+  /** Sesión iniciada contra el backend: token guardado solo en la cookie firmada. */
+  backendToken?: string;
+  backendUserId?: string;
+  backendRole?: string;
 };
 
 /** Usuario tal como se guarda en data/usuarios.json. */
@@ -166,6 +170,9 @@ export async function signSession(
     username: user.username,
     name: user.name,
     role: user.role,
+    ...(user.backendToken ? { backendToken: user.backendToken } : {}),
+    ...(user.backendUserId ? { backendUserId: user.backendUserId } : {}),
+    ...(user.backendRole ? { backendRole: user.backendRole } : {}),
     iat: now,
     exp: now + SESSION_TTL_SECONDS,
   };
@@ -219,10 +226,21 @@ export async function verifySessionToken(
   if (data.iat > now + 300) return null;
   if (data.exp - data.iat > SESSION_TTL_SECONDS + 60) return null;
 
+  const backendToken =
+    typeof data.backendToken === 'string' && data.backendToken.length <= 2048
+      ? data.backendToken
+      : undefined;
   return {
     username: data.username,
     name: data.name,
     role: data.role,
+    ...(backendToken ? { backendToken } : {}),
+    ...(typeof data.backendUserId === 'string' && data.backendUserId
+      ? { backendUserId: data.backendUserId }
+      : {}),
+    ...(typeof data.backendRole === 'string' && data.backendRole
+      ? { backendRole: data.backendRole }
+      : {}),
     iat: data.iat,
     exp: data.exp,
   };

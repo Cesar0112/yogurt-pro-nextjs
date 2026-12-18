@@ -28,7 +28,11 @@ export async function proxy(request: NextRequest) {
   const secret = getAuthSecret();
   const token = request.cookies.get(SESSION_COOKIE)?.value;
   const payload = secret && token ? await verifySessionToken(token, secret) : null;
-  const session = payload ? findActiveSessionUser(payload.username) : null;
+  const session = payload
+    ? payload.backendToken
+      ? payload
+      : findActiveSessionUser(payload.username)
+    : null;
 
   if (pathname === '/login') {
     if (session) return NextResponse.redirect(new URL('/', request.url));

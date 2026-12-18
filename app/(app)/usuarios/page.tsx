@@ -1,8 +1,9 @@
 'use client';
 
-import { useEffect, useState } from 'react';
+import Link from 'next/link';
+import { useCallback, useEffect, useRef, useState } from 'react';
 
-import { useApp, useDb } from '@/components/app-provider';
+import { useApp } from '@/components/app-provider';
 import {
   Badge,
   Button,
@@ -13,31 +14,42 @@ import {
   SectionTitle,
   SwitchField,
 } from '@/components/ui';
-import { hashPassword, isUserRole, type StoredUser, type UserRole } from '@/lib/auth-core';
-import { confirmDialog } from '@/lib/dialogs';
-import type { GithubConfig } from '@/lib/github-sync';
 import {
-  getUsuariosGithubConfig,
-  isUsuariosGithubConfigured,
-  loadUsuariosFromGithub,
-  saveUsuariosToGithub,
-  setUsuariosGithubConfig,
-} from '@/lib/usuarios-sync';
+  backendCreateUser,
+  backendDeleteUser,
+  backendListUsers,
+  backendUpdateUser,
+  getBackendConfig,
+  type BackendRole,
+  type BackendUser,
+} from '@/lib/backend-api';
+import { confirmDialog } from '@/lib/dialogs';
 
-const USERNAME_PATTERN = /^[a-z0-9._-]{3,32}$/;
+const EMAIL_PATTERN = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
 
-const ROLE_OPTIONS: { value: UserRole; label: string; description: string }[] = [
+const ROLE_OPTIONS: { value: BackendRole; label: string; description: string }[] = [
   {
-    value: 'admin',
-    label: 'Administrador',
-    description: 'Accede a todo: Configuración, Sincronización, Usuarios y el resto de pantallas.',
+    value: 'master',
+    label: 'Maestro',
+    description: 'Control total: usuarios, configuración y todos los datos.',
   },
   {
-    value: 'operador',
-    label: 'Operador',
-    description: 'Usa Pedidos, Clientes, Producción y el resto de pantallas, sin administración.',
+    value: 'replica',
+    label: 'Réplica',
+    description: 'Dispositivo secundario para sincronizar datos con el maestro.',
+  },
+  {
+    value: 'client',
+    label: 'Cliente',
+    description: 'Acceso de cliente: solo consulta sus propios pedidos.',
   },
 ];
+
+const ROLE_LABEL: Record<BackendRole, string> = {
+  master: 'Maestro',
+  replica: 'Réplica',
+  client: 'Cliente',
+};
 
 type Status = { text: string; error?: boolean };
 
@@ -46,90 +58,74 @@ function messageFrom(error: unknown, fallback: string): string {
 }
 
 export default function UsuariosPage() {
-  const db = useDb();
   const { user: sessionUser } = useApp();
+  const token = getBackendConfig().token;
 
-  const [savedConfig, setSavedConfig] = useState<GithubConfig>(() => getUsuariosGithubConfig(db));
-  const [config, setConfig] = useState<GithubConfig>(() => getUsuariosGithubConfig(db));
-  const configured = isUsuariosGithubConfigured(savedConfig);
-  const hasUnsavedChanges =
-    config.repoUrl !== savedConfig.repoUrl ||
-    config.user !== savedConfig.user ||
-    config.token !== savedConfig.token ||
-    config.branch !== savedConfig.branch;
-
-  const [usuarios, setUsuarios] = useState<StoredUser[] | null>(null);
-  const [loading, setLoading] = useState(configured);
+  const [usuarios, setUsuarios] = useState<BackendUser[] | null>(null);
+  const [loading, setLoading] = useState(Boolean(token));
   const [loadError, setLoadError] = useState('');
   const [status, setStatus] = useState<Status | null>(null);
   const [saving, setSaving] = useState(false);
+  const statusRef = useRef<HTMLParagraphElement>(null);
+  const loadErrorRef = useRef<HTMLParagraphElement>(null);
+
+  useEffect(() => {
+    statusRef.current?.scrollIntoView({ block: 'center', behavior: 'smooth' });
+  }, [status]);
+  useEffect(() => {
+    loadErrorRef.current?.scrollIntoView({ block: 'center', behavior: 'smooth' });
+  }, [loadError]);
 
   const [formOpen, setFormOpen] = useState(false);
-  const [editingUsername, setEditingUsername] = useState<string | null>(null);
-  const [username, setUsername] = useState('');
+  const [editingId, setEditingId] = useState<string | null>(null);
+  const [email, setEmail] = useState('');
   const [name, setName] = useState('');
-  const [role, setRole] = useState<UserRole>('operador');
+  const [role, setRole] = useState<BackendRole>('replica');
+  const [customerId, setCustomerId] = useState('');
   const [active, setActive] = useState(true);
   const [password, setPassword] = useState('');
   const [confirm, setConfirm] = useState('');
 
-  useEffect(() => {
-    if (!configured) return;
-    let cancelled = false;
-    loadUsuariosFromGithub(savedConfig)
-      .then((list) => {
-        if (!cancelled) setUsuarios(list);
-      })
-      .catch((error: unknown) => {
-        if (!cancelled) {
-          setLoadError(messageFrom(error, 'No se pudieron cargar los usuarios.'));
-        }
-      })
-      .finally(() => {
-        if (!cancelled) setLoading(false);
-      });
-    return () => {
-      cancelled = true;
-    };
-  }, [savedConfig, configured]);
-
-  const saveConfig = () => {
-    if (!config.repoUrl.trim() || !config.user.trim() || !config.token.trim()) {
-      setStatus({ text: 'Completa la URL del repositorio, el usuario y el token.', error: true });
-      return;
-    }
-    setUsuariosGithubConfig(db, config);
-    setSavedConfig({ ...config });
-    setUsuarios(null);
-    setLoading(true);
-    setLoadError('');
-    setStatus({ text: 'Conexión guardada en este dispositivo. Cargando usuarios…' });
-  };
-
-  const reload = async () => {
-    if (hasUnsavedChanges) {
-      setStatus({
-        text: 'Guarda la conexión para cargar los usuarios con los datos nuevos.',
-        error: true,
-      });
-      return;
-    }
-    setLoading(true);
-    setLoadError('');
+  const loadUsers = useCallback(async () => {
+    if (!token) return;
     try {
-      setUsuarios(await loadUsuariosFromGithub(savedConfig));
+      const result = await backendListUsers(token);
+      setUsuarios(Array.isArray(result.users) ? result.users : []);
+      setLoadError('');
     } catch (error) {
-      setLoadError(messageFrom(error, 'No se pudieron cargar los usuarios.'));
+      setLoadError(messageFrom(error, 'No se pudieron cargar los usuarios del backend.'));
     } finally {
       setLoading(false);
     }
-  };
+  }, [token]);
+
+  useEffect(() => {
+    if (!token) return;
+    let cancelled = false;
+    void (async () => {
+      try {
+        const result = await backendListUsers(token);
+        if (cancelled) return;
+        setUsuarios(Array.isArray(result.users) ? result.users : []);
+        setLoadError('');
+      } catch (error) {
+        if (cancelled) return;
+        setLoadError(messageFrom(error, 'No se pudieron cargar los usuarios del backend.'));
+      } finally {
+        if (!cancelled) setLoading(false);
+      }
+    })();
+    return () => {
+      cancelled = true;
+    };
+  }, [token]);
 
   const openNew = () => {
-    setEditingUsername(null);
-    setUsername('');
+    setEditingId(null);
+    setEmail('');
     setName('');
-    setRole('operador');
+    setRole('replica');
+    setCustomerId('');
     setActive(true);
     setPassword('');
     setConfirm('');
@@ -137,12 +133,13 @@ export default function UsuariosPage() {
     setFormOpen(true);
   };
 
-  const openEdit = (target: StoredUser) => {
-    setEditingUsername(target.usuario);
-    setUsername(target.usuario);
-    setName(target.nombre);
-    setRole(target.rol);
-    setActive(target.activo);
+  const openEdit = (target: BackendUser) => {
+    setEditingId(target.id);
+    setEmail(target.email);
+    setName(target.name);
+    setRole(target.role);
+    setCustomerId(target.customer_id ?? '');
+    setActive(target.active);
     setPassword('');
     setConfirm('');
     setStatus(null);
@@ -151,45 +148,40 @@ export default function UsuariosPage() {
 
   const closeForm = () => {
     setFormOpen(false);
-    setEditingUsername(null);
+    setEditingId(null);
     setPassword('');
     setConfirm('');
   };
 
-  const isSelf = (target: StoredUser) =>
-    Boolean(sessionUser && sessionUser.username.toLowerCase() === target.usuario.toLowerCase());
+  const isSelf = (target: BackendUser) =>
+    Boolean(sessionUser && sessionUser.username.toLowerCase() === target.email.toLowerCase());
 
   const saveUser = async () => {
-    if (saving || !usuarios) return;
+    if (saving || !token) return;
     setStatus(null);
-    if (hasUnsavedChanges) {
-      setStatus({ text: 'Guarda la conexión antes de guardar usuarios.', error: true });
-      return;
-    }
 
-    const normalized = username.trim().toLowerCase();
-    const nombre = name.trim() || normalized;
+    const normalizedEmail = email.trim().toLowerCase();
+    const nombre = name.trim();
 
-    if (!USERNAME_PATTERN.test(normalized)) {
-      setStatus({
-        text: 'El usuario debe tener entre 3 y 32 caracteres: letras, números, punto, guion o guion bajo.',
-        error: true,
-      });
-      return;
+    if (!editingId) {
+      if (!EMAIL_PATTERN.test(normalizedEmail)) {
+        setStatus({ text: 'Escribe un correo electrónico válido.', error: true });
+        return;
+      }
+      if (usuarios?.some((item) => item.email.toLowerCase() === normalizedEmail)) {
+        setStatus({ text: `Ya existe un usuario con el correo "${normalizedEmail}".`, error: true });
+        return;
+      }
     }
-    if (!isUserRole(role)) {
-      setStatus({ text: 'Elige un rol válido.', error: true });
-      return;
-    }
-    if (!editingUsername && usuarios.some((item) => item.usuario === normalized)) {
-      setStatus({ text: `Ya existe un usuario "${normalized}".`, error: true });
+    if (!nombre) {
+      setStatus({ text: 'Escribe el nombre de la persona.', error: true });
       return;
     }
     if (password.length > 256) {
       setStatus({ text: 'La contraseña no puede tener más de 256 caracteres.', error: true });
       return;
     }
-    if (!editingUsername || password) {
+    if (!editingId || password) {
       if (password.length < 8) {
         setStatus({ text: 'La contraseña debe tener al menos 8 caracteres.', error: true });
         return;
@@ -200,10 +192,8 @@ export default function UsuariosPage() {
       }
     }
 
-    const target = editingUsername
-      ? usuarios.find((item) => item.usuario === editingUsername) ?? null
-      : null;
-    if (editingUsername && !target) {
+    const target = editingId ? usuarios?.find((item) => item.id === editingId) ?? null : null;
+    if (editingId && !target) {
       setStatus({ text: 'El usuario que intentas editar ya no existe en la lista.', error: true });
       return;
     }
@@ -214,43 +204,30 @@ export default function UsuariosPage() {
 
     setSaving(true);
     try {
-      const now = new Date().toISOString();
-      const passwordHash = password ? await hashPassword(password) : target?.passwordHash ?? '';
-
-      const next = usuarios.slice();
       if (target) {
-        const index = next.indexOf(target);
-        next[index] = {
-          ...target,
-          nombre,
-          rol: role,
-          activo: active,
-          passwordHash,
-          updatedAt: now,
+        const patch: { name: string; role: BackendRole; active: boolean; password?: string } = {
+          name: nombre,
+          role,
+          active,
         };
+        if (password) patch.password = password;
+        await backendUpdateUser(target.id, patch, token);
+        setStatus({ text: `Usuario "${nombre}" actualizado en el backend.` });
       } else {
-        next.push({
-          usuario: normalized,
-          nombre,
-          rol: role,
-          activo: true,
-          passwordHash,
-          createdAt: now,
-          updatedAt: now,
-        });
+        await backendCreateUser(
+          {
+            email: normalizedEmail,
+            password,
+            name: nombre,
+            role,
+            ...(role === 'client' && customerId.trim() ? { customer_id: customerId.trim() } : {}),
+          },
+          token,
+        );
+        setStatus({ text: `Usuario "${nombre}" creado en el backend.` });
       }
-
-      const activeAdmins = next.filter((item) => item.activo && item.rol === 'admin').length;
-      if (activeAdmins === 0) {
-        throw new Error('Debe quedar al menos un administrador activo.');
-      }
-
-      await saveUsuariosToGithub(savedConfig, next);
-      setUsuarios(next);
       closeForm();
-      setStatus({
-        text: 'Usuario guardado en GitHub. Netlify aplicará el cambio en el próximo despliegue (tarda 1-2 minutos).',
-      });
+      await loadUsers();
     } catch (error) {
       setStatus({ text: messageFrom(error, 'No se pudo guardar el usuario.'), error: true });
     } finally {
@@ -258,51 +235,66 @@ export default function UsuariosPage() {
     }
   };
 
-  const deleteUser = async (target: StoredUser) => {
-    if (saving || !usuarios) return;
-    if (hasUnsavedChanges) {
-      setStatus({ text: 'Guarda la conexión antes de eliminar usuarios.', error: true });
-      return;
-    }
+  const deactivateUser = async (target: BackendUser) => {
+    if (saving || !token) return;
     if (isSelf(target)) {
-      setStatus({ text: 'No puedes eliminar tu propia cuenta.', error: true });
+      setStatus({ text: 'No puedes desactivar tu propia cuenta.', error: true });
       return;
     }
-    if (!(await confirmDialog('Eliminar usuario', `¿Eliminar al usuario "${target.nombre}" (${target.usuario})?`))) {
+    if (
+      !(await confirmDialog(
+        'Desactivar usuario',
+        `¿Desactivar al usuario "${target.name}" (${target.email})? No podrá iniciar sesión.`,
+      ))
+    ) {
       return;
     }
-
     setStatus(null);
     setSaving(true);
     try {
-      const next = usuarios.filter((item) => item.usuario !== target.usuario);
-      const activeAdmins = next.filter((item) => item.activo && item.rol === 'admin').length;
-      if (activeAdmins === 0) {
-        throw new Error('Debe quedar al menos un administrador activo.');
-      }
-      await saveUsuariosToGithub(savedConfig, next);
-      setUsuarios(next);
-      if (editingUsername === target.usuario) closeForm();
-      setStatus({
-        text: `Usuario "${target.usuario}" eliminado en GitHub. Netlify aplicará el cambio en el próximo despliegue.`,
-      });
+      await backendDeleteUser(target.id, token);
+      if (editingId === target.id) closeForm();
+      setStatus({ text: `Usuario "${target.email}" desactivado.` });
+      await loadUsers();
     } catch (error) {
-      setStatus({ text: messageFrom(error, 'No se pudo eliminar el usuario.'), error: true });
+      setStatus({ text: messageFrom(error, 'No se pudo desactivar el usuario.'), error: true });
     } finally {
       setSaving(false);
     }
   };
 
+  if (!token) {
+    return (
+      <Screen>
+        <SectionTitle>Usuarios</SectionTitle>
+        <Card>
+          <p className="text-sm text-muted">
+            La gestión de usuarios usa el backend y esta sesión no está conectada a él. Vuelve a
+            iniciar sesión con tu correo del backend o conecta el backend en Configuración.
+          </p>
+          <Link
+            href="/configuracion"
+            className="mt-3 inline-flex rounded-xl border border-line bg-surface px-4 py-2 text-sm font-bold text-primary-dark hover:bg-primary-light/60"
+          >
+            Ir a Configuración
+          </Link>
+        </Card>
+      </Screen>
+    );
+  }
+
   return (
     <Screen>
       <SectionTitle>Usuarios</SectionTitle>
       <p className="mb-4 text-sm text-muted">
-        Alta, edición y baja de las personas que pueden entrar a Yogurt Pro. Solo el rol
-        administrador puede abrir esta pantalla.
+        Alta, edición y baja de las personas que pueden entrar a Yogurt Pro. Los usuarios se
+        guardan en el backend y se usan para iniciar sesión. Solo el rol administrador puede abrir
+        esta pantalla.
       </p>
 
       {status ? (
         <p
+          ref={statusRef}
           role={status.error ? 'alert' : 'status'}
           className={`mb-4 rounded-xl px-3 py-2 text-sm font-semibold ${
             status.error ? 'bg-[#FDEDEC] text-danger' : 'bg-primary-light text-primary-dark'
@@ -312,232 +304,195 @@ export default function UsuariosPage() {
         </p>
       ) : null}
 
-      <Card>
-        <SectionTitle>Conexión con el repositorio de la app</SectionTitle>
-        <p className="mb-3 text-[13px] leading-[19px] text-muted">
-          Este es el repositorio del frontend, donde está <strong>data/usuarios.json</strong>. Es
-          independiente del repositorio de Sincronización. Usa un token con permiso de lectura y
-          escritura sobre este repositorio; el token se guarda solo en este dispositivo.
-        </p>
-        <Field
-          label="URL del repositorio"
-          value={config.repoUrl}
-          onChangeText={(value) => setConfig((current) => ({ ...current, repoUrl: value }))}
-          placeholder="https://github.com/usuario/yogurt-pro-nextjs"
-          autoCapitalize="none"
-        />
-        <Field
-          label="Usuario"
-          value={config.user}
-          onChangeText={(value) => setConfig((current) => ({ ...current, user: value }))}
-          placeholder="usuario"
-          autoCapitalize="none"
-        />
-        <Field
-          label="Token de acceso"
-          value={config.token}
-          onChangeText={(value) => setConfig((current) => ({ ...current, token: value }))}
-          placeholder="Token con permisos de lectura y escritura"
-          secureTextEntry
-          autoCapitalize="none"
-        />
-        <Field
-          label="Rama (opcional)"
-          value={config.branch}
-          onChangeText={(value) => setConfig((current) => ({ ...current, branch: value }))}
-          placeholder="main (por defecto)"
-          autoCapitalize="none"
-        />
+      {formOpen ? (
+        <Card>
+          <SectionTitle>{editingId ? 'Editar usuario' : 'Nuevo usuario'}</SectionTitle>
+          <Field
+            label="Correo electrónico (para iniciar sesión)"
+            value={email}
+            onChangeText={setEmail}
+            placeholder="persona@correo.com"
+            editable={!editingId}
+            autoCapitalize="none"
+          />
+          <Field
+            label="Nombre"
+            value={name}
+            onChangeText={setName}
+            placeholder="Nombre de la persona"
+          />
+
+          <p className="mb-1.5 text-[13px] font-semibold text-muted">Rol</p>
+          <div className="mb-4">
+            {ROLE_OPTIONS.map((option) => {
+              const selected = role === option.value;
+              return (
+                <button
+                  key={option.value}
+                  type="button"
+                  role="radio"
+                  aria-checked={selected}
+                  disabled={saving}
+                  onClick={() => setRole(option.value)}
+                  className={`flex w-full items-center gap-3 border-b border-line py-2.5 text-left last:border-b-0 ${
+                    selected ? 'bg-primary-light/60' : ''
+                  }`}
+                >
+                  <span className={`text-xl ${selected ? 'text-primary' : 'text-muted'}`}>
+                    {selected ? '◉' : '○'}
+                  </span>
+                  <span className="flex-1">
+                    <span className="block text-[15px] font-semibold text-ink">
+                      {option.label}
+                    </span>
+                    <span className="mt-0.5 block text-xs text-muted">{option.description}</span>
+                  </span>
+                </button>
+              );
+            })}
+          </div>
+
+          {role === 'client' ? (
+            <Field
+              label="ID del cliente (opcional)"
+              value={customerId}
+              onChangeText={setCustomerId}
+              placeholder="Identificador del cliente en el backend"
+              autoCapitalize="none"
+            />
+          ) : null}
+
+          <Field
+            label={
+              editingId
+                ? 'Nueva contraseña (déjala vacía para no cambiarla)'
+                : 'Contraseña (mínimo 8 caracteres)'
+            }
+            value={password}
+            onChangeText={setPassword}
+            placeholder={editingId ? 'Sin cambios' : 'Al menos 8 caracteres'}
+            secureTextEntry
+            autoCapitalize="none"
+          />
+          <Field
+            label="Repite la contraseña"
+            value={confirm}
+            onChangeText={setConfirm}
+            placeholder="Repite la contraseña"
+            secureTextEntry
+            autoCapitalize="none"
+          />
+
+          {editingId ? (
+            <SwitchField
+              label="Cuenta activa"
+              value={active}
+              onValueChange={setActive}
+              description="Si la desactivas, esa persona no podrá iniciar sesión."
+            />
+          ) : null}
+
+          <Button
+            title={editingId ? 'Guardar cambios' : 'Crear usuario'}
+            loading={saving}
+            disabled={saving}
+            onPress={() => void saveUser()}
+          />
+          <Button
+            title="Cancelar"
+            variant="secondary"
+            disabled={saving}
+            onPress={closeForm}
+          />
+        </Card>
+      ) : (
         <Button
-          title="Guardar conexión"
-          disabled={saving || !hasUnsavedChanges}
-          onPress={saveConfig}
+          title="Nuevo usuario"
+          disabled={loading || Boolean(loadError) || saving}
+          onPress={openNew}
         />
-        {configured && hasUnsavedChanges ? (
-          <p className="mt-2 text-xs text-muted">
-            Guarda la conexión para cargar y editar los usuarios.
+      )}
+
+      <Card>
+        <div className="mb-3 flex items-center justify-between gap-3">
+          <SectionTitle className="mb-0">Cuentas con acceso</SectionTitle>
+          <button
+            type="button"
+            disabled={loading || saving}
+            onClick={() => {
+              setLoading(true);
+              void loadUsers();
+            }}
+            className="rounded-lg border border-line bg-surface px-3 py-1.5 text-xs font-bold text-primary-dark transition-colors hover:bg-primary-light/60 disabled:opacity-50"
+          >
+            {loading ? 'Cargando…' : 'Recargar'}
+          </button>
+        </div>
+
+        {loadError ? (
+          <p
+            ref={loadErrorRef}
+            className="rounded-xl bg-[#FDEDEC] px-3 py-2 text-sm font-semibold text-danger"
+          >
+            {loadError}
           </p>
+        ) : loading && usuarios === null ? (
+          <p className="text-sm text-muted">Cargando usuarios desde el backend…</p>
+        ) : usuarios && usuarios.length === 0 ? (
+          <EmptyState message="No hay usuarios en el backend. Crea el primero con Nuevo usuario." />
+        ) : usuarios ? (
+          usuarios.map((item) => {
+            const self = isSelf(item);
+            return (
+              <div
+                key={item.id}
+                className="flex flex-wrap items-center justify-between gap-2 border-b border-line/70 py-2.5 last:border-b-0"
+              >
+                <div className="min-w-0">
+                  <p className="truncate text-sm font-bold text-ink">
+                    {item.name}
+                    {self ? (
+                      <span className="ml-1.5 text-xs font-semibold text-muted">(tú)</span>
+                    ) : null}
+                  </p>
+                  <p className="truncate text-xs text-muted">{item.email}</p>
+                  <div className="mt-1 flex flex-wrap gap-1.5">
+                    <Badge tone={item.role === 'master' ? 'primary' : 'neutral'}>
+                      {ROLE_LABEL[item.role] ?? item.role}
+                    </Badge>
+                    {!item.active ? <Badge tone="amber">Inactivo</Badge> : null}
+                  </div>
+                </div>
+                <div className="flex shrink-0 gap-2">
+                  <button
+                    type="button"
+                    disabled={saving}
+                    onClick={() => openEdit(item)}
+                    className="rounded-lg border border-line bg-surface px-3 py-1.5 text-xs font-bold text-primary-dark transition-colors hover:bg-primary-light/60 disabled:opacity-50"
+                  >
+                    Editar
+                  </button>
+                  {!self && item.active ? (
+                    <button
+                      type="button"
+                      disabled={saving}
+                      onClick={() => void deactivateUser(item)}
+                      className="rounded-lg border border-[#F5D5D1] bg-[#FDEDEC] px-3 py-1.5 text-xs font-bold text-danger transition-colors hover:brightness-95 disabled:opacity-50"
+                    >
+                      Desactivar
+                    </button>
+                  ) : null}
+                </div>
+              </div>
+            );
+          })
         ) : null}
       </Card>
 
-      {configured ? (
-        <>
-          {formOpen ? (
-            <Card>
-              <SectionTitle>{editingUsername ? 'Editar usuario' : 'Nuevo usuario'}</SectionTitle>
-              <Field
-                label="Usuario (para iniciar sesión)"
-                value={username}
-                onChangeText={(value) => setUsername(value)}
-                placeholder="Ej.: maria"
-                editable={!editingUsername}
-                autoCapitalize="none"
-              />
-              <Field
-                label="Nombre"
-                value={name}
-                onChangeText={setName}
-                placeholder="Nombre de la persona"
-              />
-
-              <p className="mb-1.5 text-[13px] font-semibold text-muted">Rol</p>
-              <div className="mb-4">
-                {ROLE_OPTIONS.map((option) => {
-                  const selected = role === option.value;
-                  return (
-                    <button
-                      key={option.value}
-                      type="button"
-                      role="radio"
-                      aria-checked={selected}
-                      disabled={saving}
-                      onClick={() => setRole(option.value)}
-                      className={`flex w-full items-center gap-3 border-b border-line py-2.5 text-left last:border-b-0 ${
-                        selected ? 'bg-primary-light/60' : ''
-                      }`}
-                    >
-                      <span className={`text-xl ${selected ? 'text-primary' : 'text-muted'}`}>
-                        {selected ? '◉' : '○'}
-                      </span>
-                      <span className="flex-1">
-                        <span className="block text-[15px] font-semibold text-ink">
-                          {option.label}
-                        </span>
-                        <span className="mt-0.5 block text-xs text-muted">
-                          {option.description}
-                        </span>
-                      </span>
-                    </button>
-                  );
-                })}
-              </div>
-
-              <Field
-                label={
-                  editingUsername
-                    ? 'Nueva contraseña (déjala vacía para no cambiarla)'
-                    : 'Contraseña (mínimo 8 caracteres)'
-                }
-                value={password}
-                onChangeText={setPassword}
-                placeholder={editingUsername ? 'Sin cambios' : 'Al menos 8 caracteres'}
-                secureTextEntry
-                autoCapitalize="none"
-              />
-              <Field
-                label="Repite la contraseña"
-                value={confirm}
-                onChangeText={setConfirm}
-                placeholder="Repite la contraseña"
-                secureTextEntry
-                autoCapitalize="none"
-              />
-
-              {editingUsername ? (
-                <SwitchField
-                  label="Cuenta activa"
-                  value={active}
-                  onValueChange={setActive}
-                  description="Si la desactivas, esa persona no podrá iniciar sesión."
-                />
-              ) : null}
-
-              <Button
-                title={editingUsername ? 'Guardar cambios' : 'Crear usuario'}
-                loading={saving}
-                disabled={saving}
-                onPress={() => void saveUser()}
-              />
-              <Button
-                title="Cancelar"
-                variant="secondary"
-                disabled={saving}
-                onPress={closeForm}
-              />
-            </Card>
-          ) : (
-            <Button
-              title="Nuevo usuario"
-              disabled={loading || Boolean(loadError) || saving}
-              onPress={openNew}
-            />
-          )}
-
-          <Card>
-            <div className="mb-3 flex items-center justify-between gap-3">
-              <SectionTitle className="mb-0">Cuentas con acceso</SectionTitle>
-              <button
-                type="button"
-                disabled={loading || saving}
-                onClick={() => void reload()}
-                className="rounded-lg border border-line bg-surface px-3 py-1.5 text-xs font-bold text-primary-dark transition-colors hover:bg-primary-light/60 disabled:opacity-50"
-              >
-                {loading ? 'Cargando…' : 'Recargar'}
-              </button>
-            </div>
-
-            {loadError ? (
-              <p className="rounded-xl bg-[#FDEDEC] px-3 py-2 text-sm font-semibold text-danger">
-                {loadError}
-              </p>
-            ) : loading && usuarios === null ? (
-              <p className="text-sm text-muted">Cargando usuarios desde GitHub…</p>
-            ) : usuarios && usuarios.length === 0 ? (
-              <EmptyState message="No hay usuarios en data/usuarios.json. Crea el primero con Nuevo usuario." />
-            ) : usuarios ? (
-              usuarios.map((item) => {
-                const self = isSelf(item);
-                return (
-                  <div
-                    key={item.usuario}
-                    className="flex flex-wrap items-center justify-between gap-2 border-b border-line/70 py-2.5 last:border-b-0"
-                  >
-                    <div className="min-w-0">
-                      <p className="truncate text-sm font-bold text-ink">
-                        {item.nombre}
-                        {self ? <span className="ml-1.5 text-xs font-semibold text-muted">(tú)</span> : null}
-                      </p>
-                      <p className="truncate text-xs text-muted">{item.usuario}</p>
-                      <div className="mt-1 flex flex-wrap gap-1.5">
-                        <Badge tone={item.rol === 'admin' ? 'primary' : 'neutral'}>
-                          {item.rol === 'admin' ? 'Administrador' : 'Operador'}
-                        </Badge>
-                        {!item.activo ? <Badge tone="amber">Inactivo</Badge> : null}
-                      </div>
-                    </div>
-                    <div className="flex shrink-0 gap-2">
-                      <button
-                        type="button"
-                        disabled={saving}
-                        onClick={() => openEdit(item)}
-                        className="rounded-lg border border-line bg-surface px-3 py-1.5 text-xs font-bold text-primary-dark transition-colors hover:bg-primary-light/60 disabled:opacity-50"
-                      >
-                        Editar
-                      </button>
-                      {!self ? (
-                        <button
-                          type="button"
-                          disabled={saving}
-                          onClick={() => void deleteUser(item)}
-                          className="rounded-lg border border-[#F5D5D1] bg-[#FDEDEC] px-3 py-1.5 text-xs font-bold text-danger transition-colors hover:brightness-95 disabled:opacity-50"
-                        >
-                          Eliminar
-                        </button>
-                      ) : null}
-                    </div>
-                  </div>
-                );
-              })
-            ) : null}
-          </Card>
-
-          <p className="rounded-xl bg-app-bg px-3 py-2 text-xs leading-[17px] text-muted">
-            Las contraseñas se guardan cifradas. Los cambios se publican en GitHub y Netlify los
-            aplica al desplegar; después, las sesiones nuevas usan el rol y el estado actuales de la
-            cuenta.
-          </p>
-        </>
-      ) : null}
+      <p className="rounded-xl bg-app-bg px-3 py-2 text-xs leading-[17px] text-muted">
+        Los usuarios y contraseñas se guardan en el backend. Para iniciar sesión usa tu correo y
+        contraseña; el rol define qué pantallas puedes abrir.
+      </p>
     </Screen>
   );
 }

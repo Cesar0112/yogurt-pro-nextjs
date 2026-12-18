@@ -3,12 +3,14 @@
 import { createContext, useCallback, useContext, useEffect, useMemo, useState } from 'react';
 import type { PropsWithChildren } from 'react';
 
-import { getSessionInfo } from '@/app/actions/auth';
+import { getBackendSession, getSessionInfo } from '@/app/actions/auth';
 import { DialogHost } from '@/components/dialog-host';
 import type { SessionUser } from '@/lib/auth-core';
 import type { AppDb } from '@/lib/store';
 import { getDb } from '@/lib/store';
 import { seedDbFromActions } from '@/lib/seed';
+import { getBackendConfig, saveBackendConfig } from '@/lib/backend-api';
+import { pullBackendBootstrap } from '@/lib/backend-sync';
 import { hasConfigAccess, revokeConfigAccess } from '@/lib/config-access';
 import {
   getDeviceRole,
@@ -72,6 +74,26 @@ export function AppProvider({ children }: PropsWithChildren) {
         await seedDbFromActions(store);
       } catch (error) {
         console.error('No se pudieron cargar los datos de prueba:', error);
+      }
+      try {
+        const serverBackend = await getBackendSession();
+        if (serverBackend) {
+          saveBackendConfig({
+            url: serverBackend.url,
+            email: serverBackend.user.email,
+            token: serverBackend.token,
+            user: serverBackend.user,
+          });
+        }
+      } catch (error) {
+        console.error('No se pudo leer la sesión del backend:', error);
+      }
+      if (getBackendConfig().token) {
+        try {
+          await pullBackendBootstrap(store);
+        } catch (error) {
+          console.error('No se pudieron cargar los datos del backend:', error);
+        }
       }
       if (cancelled) return;
       let id = getSetting(store, DEVICE_ID_KEY);

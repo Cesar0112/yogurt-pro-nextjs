@@ -5,6 +5,11 @@ const nextConfig: NextConfig = {
   cacheComponents: true,
   partialPrefetching: true,
   poweredByHeader: false,
+  experimental: {
+    // Las pantallas de (app) son componentes cliente dentro de AppShell; no usa
+    // validación de navegación instantánea salvo que una pantalla la pida con `instant`.
+    instantInsights: { validationLevel: 'manual-warning' },
+  },
   turbopack: {
     rules: {
       '*.css': {

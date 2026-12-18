@@ -4,15 +4,26 @@ import { cookies, headers } from 'next/headers';
 import { redirect } from 'next/navigation';
 
 import {
+  BackendError,
+  type BackendRole,
+  type BackendUser,
+} from '@/lib/backend-api';
+import {
   getAuthSecret,
   isUserRole,
   SESSION_COOKIE,
   SESSION_TTL_SECONDS,
   signSession,
   type SessionUser,
+  type UserRole,
 } from '@/lib/auth-core';
 import { normalizeUsername } from '@/lib/auth-users';
 import { getSession, verifyCredentials } from '@/lib/server/auth';
+import {
+  backendBaseUrl,
+  backendServerLogin,
+  backendServerLogout,
+} from '@/lib/server/backend';
 
 export type LoginState = { error?: string };
 
@@ -64,6 +75,11 @@ async function clientIp(): Promise<string> {
   return forwarded?.split(',')[0]?.trim() || 'desconocida';
 }
 
+/** Los roles del backend se traducen a los roles de la app. */
+function appRoleFromBackend(role: BackendRole): UserRole {
+  return role === 'client' ? 'operador' : 'admin';
+}
+
 export async function loginAction(
   _previousState: LoginState | undefined,
   formData: FormData,
@@ -76,31 +92,62 @@ export async function loginAction(
     };
   }
 
-  const username = normalizeUsername(String(formData.get('usuario') ?? ''));
+  const email = normalizeUsername(
+    String(formData.get('email') ?? formData.get('usuario') ?? ''),
+  );
   const password = String(formData.get('password') ?? '');
-  if (!username || !password) {
-    return { error: 'Escribe tu usuario y tu contraseña.' };
+  if (!email || !password) {
+    return { error: 'Escribe tu correo y tu contraseña.' };
   }
-  if (username.length > 64 || password.length > 256) {
-    return { error: 'Usuario o contraseña incorrectos.' };
+  if (email.length > 254 || password.length > 256) {
+    return { error: 'Correo o contraseña incorrectos.' };
   }
 
   const now = Date.now();
-  const key = `${await clientIp()}|${username}`;
+  const key = `${await clientIp()}|${email}`;
   const locked = checkLock(key, now);
   if (locked) return { error: locked };
 
   let user: SessionUser | null = null;
+  let backendRejected = false;
   try {
-    user = await verifyCredentials(username, password);
+    const result = await backendServerLogin(email, password);
+    const backendUser = result.user;
+    user = {
+      username: backendUser.email.toLowerCase(),
+      name: backendUser.name || backendUser.email,
+      role: appRoleFromBackend(backendUser.role),
+      backendToken: result.token,
+      backendUserId: backendUser.id,
+      backendRole: backendUser.role,
+    };
   } catch (error) {
-    console.error('Error al verificar las credenciales:', error);
-    return { error: 'No se pudo comprobar el acceso. Inténtalo de nuevo.' };
+    if (error instanceof BackendError) {
+      backendRejected = error.status === 401 || error.status === 400 || error.status === 403;
+      if (!backendRejected) console.error('No se pudo consultar el backend:', error.message);
+    } else {
+      console.error('Error al consultar el backend:', error);
+    }
+  }
+
+  // Sin respuesta útil del backend (o credenciales locales), prueba las cuentas
+  // guardadas en data/usuarios.json para poder entrar sin conexión.
+  if (!user) {
+    try {
+      user = await verifyCredentials(email, password);
+    } catch (error) {
+      console.error('Error al verificar las credenciales locales:', error);
+      return { error: 'No se pudo comprobar el acceso. Inténtalo de nuevo.' };
+    }
   }
 
   if (!user) {
     registerFailure(key, now);
-    return { error: 'Usuario o contraseña incorrectos.' };
+    return {
+      error: backendRejected
+        ? 'Correo o contraseña incorrectos.'
+        : 'No se pudo conectar con el servidor. Revisa tu conexión o usa un usuario local.',
+    };
   }
   attempts.delete(key);
 
@@ -117,8 +164,16 @@ export async function loginAction(
   redirect('/');
 }
 
-/** Cierra la sesión actual borrando la cookie. */
+/** Cierra la sesión actual: avisa al backend (si aplica) y borra la cookie. */
 export async function logoutAction(): Promise<void> {
+  const session = await getSession();
+  if (session?.backendToken) {
+    try {
+      await backendServerLogout(session.backendToken);
+    } catch {
+      // Si el token ya caducó, la sesión local se cierra igualmente.
+    }
+  }
   const cookieStore = await cookies();
   cookieStore.set(SESSION_COOKIE, '', {
     httpOnly: true,
@@ -134,4 +189,34 @@ export async function getSessionInfo(): Promise<SessionUser | null> {
   const session = await getSession();
   if (!session || !isUserRole(session.role)) return null;
   return { username: session.username, name: session.name, role: session.role };
+}
+
+export type BackendSessionInfo = {
+  url: string;
+  token: string;
+  user: BackendUser;
+};
+
+/**
+ * Devuelve la conexión al backend de la sesión actual para guardarla en el
+ * navegador (token, URL y usuario). Solo funciona con cookie de sesión válida.
+ */
+export async function getBackendSession(): Promise<BackendSessionInfo | null> {
+  const session = await getSession();
+  if (!session?.backendToken) return null;
+  const role: BackendRole =
+    session.backendRole === 'replica' || session.backendRole === 'client'
+      ? session.backendRole
+      : 'master';
+  return {
+    url: backendBaseUrl(),
+    token: session.backendToken,
+    user: {
+      id: session.backendUserId ?? session.username,
+      email: session.username,
+      name: session.name,
+      role,
+      active: true,
+    },
+  };
 }

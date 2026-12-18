@@ -6,6 +6,7 @@ import { useEffect, useState, type PropsWithChildren } from 'react';
 
 import { logoutAction } from '@/app/actions/auth';
 import { useApp } from '@/components/app-provider';
+import { clearBackendSession } from '@/lib/backend-api';
 import { Icon, iconForRoute } from '@/components/icons';
 
 type NavItem = { href: string; label: string };
@@ -122,6 +123,7 @@ export function AppShell({ children }: PropsWithChildren) {
     try {
       await logoutAction();
     } finally {
+      clearBackendSession();
       router.replace('/login');
       router.refresh();
     }

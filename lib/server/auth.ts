@@ -46,6 +46,10 @@ export async function getSession(): Promise<SessionPayload | null> {
   const payload = await verifySessionToken(token, secret);
   if (!payload) return null;
 
+  // Las sesiones del backend confían en la cookie firmada; el backend
+  // rechaza el token si la cuenta se desactiva o el token caduca.
+  if (payload.backendToken) return payload;
+
   // Usa el nombre y el rol actuales del archivo de usuarios.
   const current = findActiveSessionUser(payload.username);
   if (!current) return null;
