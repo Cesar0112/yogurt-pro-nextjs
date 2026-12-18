@@ -17,8 +17,7 @@ import {
   type SessionUser,
   type UserRole,
 } from '@/lib/auth-core';
-import { normalizeUsername } from '@/lib/auth-users';
-import { getSession, verifyCredentials } from '@/lib/server/auth';
+import { getSession } from '@/lib/server/auth';
 import {
   backendBaseUrl,
   backendServerLogin,
@@ -92,9 +91,9 @@ export async function loginAction(
     };
   }
 
-  const email = normalizeUsername(
-    String(formData.get('email') ?? formData.get('usuario') ?? ''),
-  );
+  const email = String(formData.get('email') ?? formData.get('usuario') ?? '')
+    .trim()
+    .toLowerCase();
   const password = String(formData.get('password') ?? '');
   if (!email || !password) {
     return { error: 'Escribe tu correo y tu contraseña.' };
@@ -127,17 +126,6 @@ export async function loginAction(
       if (!backendRejected) console.error('No se pudo consultar el backend:', error.message);
     } else {
       console.error('Error al consultar el backend:', error);
-    }
-  }
-
-  // Sin respuesta útil del backend (o credenciales locales), prueba las cuentas
-  // guardadas en data/usuarios.json para poder entrar sin conexión.
-  if (!user) {
-    try {
-      user = await verifyCredentials(email, password);
-    } catch (error) {
-      console.error('Error al verificar las credenciales locales:', error);
-      return { error: 'No se pudo comprobar el acceso. Inténtalo de nuevo.' };
     }
   }
 
