@@ -8,7 +8,6 @@ import { DialogHost } from '@/components/dialog-host';
 import type { SessionUser } from '@/lib/auth-core';
 import type { AppDb } from '@/lib/store';
 import { getDb } from '@/lib/store';
-import { seedDbFromActions } from '@/lib/seed';
 import { getBackendConfig, saveBackendConfig } from '@/lib/backend-api';
 import { pullBackendBootstrap } from '@/lib/backend-sync';
 import { hasConfigAccess, revokeConfigAccess } from '@/lib/config-access';
@@ -70,11 +69,6 @@ export function AppProvider({ children }: PropsWithChildren) {
           // Si falla la consulta de sesión se muestra la app igualmente.
         });
       const store = getDb();
-      try {
-        await seedDbFromActions(store);
-      } catch (error) {
-        console.error('No se pudieron cargar los datos de prueba:', error);
-      }
       try {
         const serverBackend = await getBackendSession();
         if (serverBackend) {
